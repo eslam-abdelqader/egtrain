@@ -8,7 +8,7 @@ Egyptian National Railways timetables on your phone. No ads, no account, works o
 
 <br>
 
-<img src="docs/screen-lines.png" width="230" alt="Line timetable"> &nbsp; <img src="docs/screen-picker.png" width="230" alt="Line picker"> &nbsp; <img src="docs/screen-search.png" width="230" alt="Station search">
+<img src="docs/screen-lines.png" width="200" alt="Line timetable"> &nbsp; <img src="docs/screen-picker.png" width="200" alt="Line picker"> &nbsp; <img src="docs/screen-search.png" width="200" alt="Station search"> &nbsp; <img src="docs/screen-trip.png" width="200" alt="My trip: GPS stop alert">
 
 </div>
 
@@ -23,6 +23,7 @@ EG.Train تطبيق أندرويد بسيط وسريع لمواعيد القطا
 - **أول قطر جاي** على الخط اللي اخترته، مع زرار الاتجاه العكسي.
 - **كل مواعيد الخط** مع وقت الرحلة، وملاحظات زي "مش شغال يوم الجمعة".
 - **استعلام من المحطة للمحطة** بأي يوم، من الموقع الرسمي مباشرة.
+- **رحلتي**: خلي التطبيق يتابع القطار بالـGPS وينبهك قبل محطتك بمحطة، وأول ما توصل.
 - **التحديث جوه التطبيق**: المواعيد والنسخ الجديدة بتوصلك من داخل التطبيق نفسه.
 
 > التطبيق مش بيحجز تذاكر. الحجز من موقع الحجز الرسمي أو من شباك المحطة.
@@ -36,6 +37,7 @@ EG.Train is an Android app for Egyptian National Railways (ENR) timetables.
 - **Next train** on your saved line, with a one-tap reverse direction.
 - **Full timetable** per line, with trip duration and run notes.
 - **Station to station search** for any day, read live from the official ENR site.
+- **My trip**: the app follows the train by GPS and alerts you one stop before yours, and when you arrive.
 - **Updates arrive inside the app**, both new timetable data and new app versions.
 
 Train times come from the official ENR website only. The app does not sell or book tickets.
