@@ -1,5 +1,7 @@
 <div align="center">
 
+<img src="docs/banner.png" width="600" alt="EG.Train">
+
 # EG.Train
 
 **مواعيد قطارات سكك حديد مصر، من غير إعلانات ومن غير نت**
@@ -44,7 +46,7 @@ Train times come from the official ENR website only. The app does not sell or bo
 
 ## تحميل / Install
 
-[**تحميل EG.Train (APK)**](https://github.com/eslam-abdelqader/egtrain/raw/main/EG.Train.apk)
+[**تحميل EG.Train (APK)**](https://github.com/eslam-abdelqader/egtrain/raw/main/EG.Train-4.13.apk)
 
 1. Download the file and open it.
 2. If Android asks, allow installing from this source.
