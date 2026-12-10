@@ -46,7 +46,7 @@ Train times come from the official ENR website only. The app does not sell or bo
 
 ## تحميل / Install
 
-[**تحميل EG.Train (APK)**](https://github.com/eslam-abdelqader/egtrain/releases/download/v5.0/EG.Train-5.0.apk)
+[**تحميل EG.Train (APK)**](https://github.com/eslam-abdelqader/egtrain/releases/download/v5.1/EG.Train-5.1.apk)
 
 1. Download the file and open it.
 2. If Android asks, allow installing from this source.
