@@ -1,10 +1,14 @@
 # messages.json
 
+Lives in its own repository: [eslam-abdelqader/egtrain-notifications](https://github.com/eslam-abdelqader/egtrain-notifications).
+
 Broadcast messages that the app shows as a local notification. The app reads this file in the same
 background check it uses for `version.json` (about every 6 hours, only when the device has a network),
 and posts a notification for each message whose `id` it has not shown before.
 
-You do not need to edit this file by hand: open the admin page, type the message and press send.
+You do not need to edit this file by hand: open the admin page (https://eslam-abdelqader.github.io/egtrain/admin.html),
+type the message and press send. The admin page commits only to this file, and the token it uses only needs
+Contents read and write on the egtrain-notifications repository, so it cannot touch the app repository.
 
 ## Shape
 
@@ -42,5 +46,5 @@ You do not need to edit this file by hand: open the admin page, type the message
 
 ## Who can send
 
-Only someone with a GitHub token that can write to this repository. The admin page keeps that token
+Only someone with a GitHub token that can write to the egtrain-notifications repository. The admin page keeps that token
 in the browser it was entered in; it is never part of the page itself.
