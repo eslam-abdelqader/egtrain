@@ -40,6 +40,7 @@
   <label>التوكن</label>
   <input id="token" type="password" autocomplete="off" placeholder="github_pat_…">
   <button id="save">حفظ</button>
+  <div class="note">التوكن بيتخزن في المتصفح ده بس.</div>
 </div>
 
 <div class="card hide" id="compose">
@@ -67,7 +68,7 @@
 </div>
 
 <script>
-const OWNER = 'eslam-abdelqader', REPO = 'egtrain', FILE = 'messages.json', BRANCH = 'main';
+const OWNER = 'eslam-abdelqader', REPO = 'egtrain-notifications', FILE = 'messages.json', BRANCH = 'main';
 const KEY = 'egtrain_admin_token';
 const $ = id => document.getElementById(id);
 let sha = null;
