@@ -10,7 +10,7 @@ Egyptian National Railways timetables on your phone. No ads, no account, works o
 
 <br>
 
-<img src="docs/screen-lines.png" width="200" alt="Line timetable"> &nbsp; <img src="docs/screen-picker.png" width="200" alt="Line picker"> &nbsp; <img src="docs/screen-search.png" width="200" alt="Station search"> &nbsp; <img src="docs/screen-trip.png" width="200" alt="My trip: GPS stop alert">
+<img src="docs/screen-lines.png" width="200" alt="Line timetable"> &nbsp; <img src="docs/screen-picker.png" width="200" alt="Line picker"> &nbsp; <img src="docs/screen-search.png" width="200" alt="Station search"> &nbsp; <img src="docs/screen-trip.png" width="200" alt="My trip: GPS stop alert"> &nbsp; <img src="docs/screen-lines-light.png" width="200" alt="Light mode">
 
 </div>
 
