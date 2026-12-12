@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>EG.Train — الإشعارات</title>
+<style>
+  :root { --bg:#0B1220; --card:#131C2B; --line:#1B2637; --text:#E9EEF7; --muted:#8FA0B8; --gold:#F2B544; --green:#35C07D; --red:#E8735F; }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  body { background:var(--bg); color:var(--text); font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; padding:16px; }
+  h1 { font-size:18px; font-weight:600; margin-bottom:14px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:14px; margin-bottom:14px; }
+  label { display:block; font-size:12.5px; color:var(--muted); margin-bottom:6px; }
+  input, textarea { width:100%; background:var(--bg); border:1px solid var(--line); border-radius:10px; color:var(--text);
+                    padding:11px 12px; font-size:15px; font-family:inherit; margin-bottom:12px; }
+  textarea { min-height:96px; resize:vertical; }
+  button { width:100%; border:0; border-radius:12px; padding:13px; font-size:15px; font-weight:600; font-family:inherit;
+           background:var(--gold); color:#22180A; }
+  button:disabled { opacity:.5; }
+  button.ghost { background:transparent; color:var(--muted); border:1px solid var(--line); font-weight:500; font-size:13px; padding:9px; }
+  .row { display:flex; gap:10px; }
+  .row > div { flex:1; }
+  .msg { border-top:1px solid var(--line); padding:11px 0; font-size:14px; }
+  .msg:first-child { border-top:0; }
+  .msg b { font-weight:600; display:block; margin-bottom:3px; }
+  .msg p { color:var(--muted); font-size:13px; line-height:1.5; }
+  .state { font-size:11.5px; font-weight:600; padding:2px 8px; border-radius:8px; margin-inline-start:8px; }
+  .live { background:rgba(53,192,125,.16); color:var(--green); }
+  .expired { background:rgba(143,160,184,.16); color:var(--muted); }
+  .replaced { background:rgba(242,181,68,.16); color:var(--gold); }
+  .note { font-size:12.5px; color:var(--muted); margin-top:10px; line-height:1.6; }
+  .hide { display:none; }
+</style>
+</head>
+<body>
+
+<h1>الإشعارات</h1>
+
+<div class="card" id="auth">
+  <label>التوكن</label>
+  <input id="token" type="password" autocomplete="off" placeholder="github_pat_…">
+  <button id="save">حفظ</button>
+</div>
+
+<div class="card hide" id="compose">
+  <label>العنوان</label>
+  <input id="title" value="EG.Train">
+  <label>النص</label>
+  <textarea id="body" placeholder=""></textarea>
+  <div class="row">
+    <div>
+      <label>رابط (اختياري)</label>
+      <input id="url" type="url" dir="ltr" placeholder="https://">
+    </div>
+    <div>
+      <label>ينتهي بعد (أيام)</label>
+      <input id="days" type="number" inputmode="numeric" value="7" min="0">
+    </div>
+  </div>
+  <button id="send">إرسال</button>
+  <div class="note" id="status"></div>
+</div>
+
+<div class="card hide" id="listcard">
+  <div id="list"></div>
+  <button class="ghost" id="logout" style="margin-top:12px">خروج</button>
+</div>
+
+<script>
+const OWNER = 'eslam-abdelqader', REPO = 'egtrain', FILE = 'messages.json', BRANCH = 'main';
+const KEY = 'egtrain_admin_token';
+const $ = id => document.getElementById(id);
+let sha = null;
+
+function b64encode(str) {
+  const bytes = new TextEncoder().encode(str);
+  let bin = '';
+  bytes.forEach(b => bin += String.fromCharCode(b));
+  return btoa(bin);
+}
+function b64decode(b64) {
+  const bin = atob(b64.replace(/\s/g, ''));
+  const bytes = Uint8Array.from(bin, c => c.charCodeAt(0));
+  return new TextDecoder().decode(bytes);
+}
+function token() { return localStorage.getItem(KEY) || ''; }
+function say(t, ok) { const s = $('status'); s.textContent = t || ''; s.style.color = ok === false ? 'var(--red)' : 'var(--muted)'; }
+
+async function api(path, opts) {
+  const r = await fetch('https://api.github.com' + path, Object.assign({
+    headers: { 'Authorization': 'Bearer ' + token(), 'Accept': 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' }
+  }, opts || {}));
+  if (!r.ok) {
+    let m = r.status + '';
+    try { m = (await r.json()).message || m; } catch (e) {}
+    throw new Error(m);
+  }
+  return r.json();
+}
+
+function state(m, list) {
+  const now = Date.now();
+  const exp = m.expires ? Date.parse(m.expires.length === 10 ? m.expires + 'T23:59:59Z' : m.expires) : 0;
+  if (exp && exp < now) return ['منتهية', 'expired'];
+  const idx = list.findIndex(x => x.id === m.id);
+  const later = list.slice(0, idx).some(x => x.id === m.id);
+  if (later) return ['متجاوَزة', 'replaced'];
+  return ['شغالة', 'live'];
+}
+
+function render(list) {
+  if (!list.length) { $('list').innerHTML = '<div class="msg"><p>مفيش رسائل</p></div>'; return; }
+  $('list').innerHTML = list.slice(0, 12).map(m => {
+    const [label, cls] = state(m, list);
+    const when = m.created ? new Date(m.created).toLocaleString('ar-EG', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '';
+    return '<div class="msg"><b>' + esc(m.title || '') + '<span class="state ' + cls + '">' + label + '</span></b>' +
+           '<p>' + esc(m.body || '') + '</p>' +
+           '<p>' + when + (m.url ? ' · رابط' : '') + '</p></div>';
+  }).join('');
+}
+function esc(s) { return String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
+
+async function load() {
+  const data = await api('/repos/' + OWNER + '/' + REPO + '/contents/' + FILE + '?ref=' + BRANCH);
+  sha = data.sha;
+  const json = JSON.parse(b64decode(data.content));
+  render(json.messages || []);
+  return json;
+}
+
+async function boot() {
+  if (!token()) { $('auth').classList.remove('hide'); return; }
+  try {
+    await load();
+    $('auth').classList.add('hide');
+    $('compose').classList.remove('hide');
+    $('listcard').classList.remove('hide');
+  } catch (e) {
+    $('auth').classList.remove('hide');
+    say('التوكن مش شغال: ' + e.message, false);
+  }
+}
+
+$('save').onclick = () => {
+  const t = $('token').value.trim();
+  if (!t) { return; }
+  localStorage.setItem(KEY, t);
+  boot();
+};
+
+$('logout').onclick = () => { localStorage.removeItem(KEY); location.reload(); };
+
+$('send').onclick = async () => {
+  const body = $('body').value.trim();
+  if (!body) { say('اكتب النص', false); return; }
+  const days = parseInt($('days').value, 10);
+  const now = Date.now();
+  const msg = {
+    id: 'm-' + now,
+    title: $('title').value.trim() || 'EG.Train',
+    body: body,
+    created: new Date(now).toISOString()
+  };
+  const url = $('url').value.trim();
+  if (url) { msg.url = url; }
+  if (!isNaN(days) && days > 0) { msg.expires = new Date(now + days * 86400000).toISOString().slice(0, 19) + 'Z'; }
+
+  $('send').disabled = true;
+  say('بيتبعت…');
+  try {
+    const cur = await load();
+    const list = [msg].concat(cur.messages || []).slice(0, 20);
+    await api('/repos/' + OWNER + '/' + REPO + '/contents/' + FILE, {
+      method: 'PUT',
+      body: JSON.stringify({ message: 'رسالة إشعار جديدة', content: b64encode(JSON.stringify({ messages: list }, null, 2)), sha: sha, branch: BRANCH })
+    });
+    await load();
+    $('body').value = ''; $('url').value = '';
+    say('اتبعتت. هتوصل خلال ساعة بالكتير.');
+  } catch (e) {
+    say('فشل: ' + e.message, false);
+  }
+  $('send').disabled = false;
+};
+
+boot();
+</script>
+</body>
+</html>
