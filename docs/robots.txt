@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://eslam-abdelqader.github.io/egtrain/sitemap.xml
+Sitemap: https://egtrain.pages.dev/sitemap.xml
