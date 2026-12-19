@@ -1,14 +1,14 @@
 {
-  "dataVersion": 63,
+  "dataVersion": 65,
   "url": "https://github.com/eslam-abdelqader/egtrain/releases/download/data/data.json",
-  "sha256": "4411f82b578af01e511d747364382e5fd6a883ed9b17130ad8fb2b671782f810",
-  "bytes": 981480,
-  "generatedAt": "2026-12-19T09:43:16Z",
+  "sha256": "231e351a63fa83ee088a648af86da03aa4b7dc811dfe7921eee3a9bb5bf5680e",
+  "bytes": 981383,
+  "generatedAt": "2026-12-19T09:48:19Z",
   "runs": 1354,
   "withStops": 867,
   "withoutStops": 487,
   "trains": 773,
   "lines": 220,
   "fridayFlags": 14,
-  "daysArrays": 12
+  "daysArrays": 0
 }
