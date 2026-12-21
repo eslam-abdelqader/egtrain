@@ -131,6 +131,11 @@ KPASS="${KEYSTORE_KEY_PASS_FILE:-$KSPASS}"
   --ks-pass "file:$KSPASS" --key-pass "file:$KPASS" \
   --out "$OUT" "$BUILD/aligned.apk"
 "$BT/apksigner" verify "$OUT"
+
+# 8. gate 5: compare with the reference 1.9.7 build (arsc, alignment, certificate,
+#    permissions, sdk range, accessibility surface, required classes)
+ANDROID_BUILD_TOOLS="$BT" bash "$ROOT/../scripts/verify-apk.sh" "$OUT" "$ROOT/../reference/EG.Train-1.9.7.apk"
+
 "$BT/aapt" dump badging "$OUT" | head -3
 echo "built $OUT"
 ls -l "$OUT"
