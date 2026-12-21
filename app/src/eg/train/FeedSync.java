@@ -1,0 +1,121 @@
+package eg.train;
+
+import android.os.Handler;
+import android.os.Looper;
+
+/**
+ * Keeps the timetable current without asking the user for anything.
+ *
+ * One conditional request for the manifest; only when the manifest names a revision newer
+ * than the one we hold do we download the payload. Everything is verified before it is
+ * applied, so a bad download is dropped and the working timetable stays.
+ */
+final class FeedSync {
+
+    static final int SAME = 0;
+    static final int UPDATED = 1;
+    static final int FAILED = 2;
+
+    private static final Handler MAIN = new Handler(Looper.getMainLooper());
+    private static boolean busy;
+
+    private FeedSync() {
+    }
+
+    interface Done {
+        void done(int result, int lines, int changes);
+    }
+
+    static boolean busy() {
+        return busy;
+    }
+
+    static void sync(Store store, Done done) {
+        sync(store, false, done);
+    }
+
+    /**
+     * @param force ignore the stored ETag and re-download the manifest
+     */
+    static void sync(final Store store, boolean force, final Done done) {
+        if (busy) return;
+        busy = true;
+        Http.get(FeedSpec.MANIFEST_URL, force ? null : store.manifestEtag(), new Http.TaggedCallback() {
+            @Override
+            public void done(int code, String body, String etag) {
+                store.feedCheckedAt(System.currentTimeMillis());
+                if (code == 304) {
+                    finish(done, SAME, 0, 0);
+                    return;
+                }
+                if (code != 200) {
+                    finish(done, FAILED, 0, 0);
+                    return;
+                }
+                try {
+                    FeedSpec.Manifest manifest = FeedSpec.manifest(body);
+                    if (manifest.dataVersion > store.bestRev()) {
+                        download(store, manifest, etag, done);
+                    } else {
+                        store.manifestEtag(etag);
+                        finish(done, SAME, 0, 0);
+                    }
+                } catch (Throwable bad) {
+                    finish(done, FAILED, 0, 0);
+                }
+            }
+        });
+    }
+
+    private static void download(final Store store, final FeedSpec.Manifest manifest,
+                                 final String manifestEtag, final Done done) {
+        Http.get(manifest.url, null, new Http.TaggedCallback() {
+            @Override
+            public void done(int code, final String body, String payloadEtag) {
+                if (code != 200 || body == null || body.length() == 0) {
+                    finish(done, FAILED, 0, 0);
+                    return;
+                }
+                new Thread(new Runnable() {
+                    @Override
+                    public void run() {
+                        int[] applied = null;
+                        Throwable failure = null;
+                        try {
+                            applied = store.applyFeed(body, manifest);
+                        } catch (Throwable t) {
+                            failure = t;
+                        }
+                        if (failure == null) store.manifestEtag(manifestEtag);
+                        final int[] counts = applied;
+                        final Throwable error = failure;
+                        MAIN.post(new Runnable() {
+                            @Override
+                            public void run() {
+                                busy = false;
+                                if (error != null || counts == null) {
+                                    done.done(FAILED, 0, 0);
+                                } else if (counts[0] == 0) {
+                                    done.done(SAME, 0, 0);
+                                } else {
+                                    WidgetBase.refreshAll(store.context());
+                                    done.done(UPDATED, counts[0], counts[1]);
+                                }
+                            }
+                        });
+                    }
+                }).start();
+            }
+        });
+    }
+
+    private static void finish(final Done done, final int result, final int lines, final int changes) {
+        busy = false;
+        MAIN.post(new Runnable() {
+            @Override
+            public void run() {
+                done.done(result, lines, changes);
+            }
+        });
+    }
+}

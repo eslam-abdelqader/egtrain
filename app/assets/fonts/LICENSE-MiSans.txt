@@ -1,0 +1,13 @@
+EG.Train uses the MiSans Arabic font (part of MiSans Global).
+
+Font: MiSans Arabic
+Copyright (c) 2020-2023 Beijing Xiaomi Mobile Software Co., Ltd. All Rights Reserved.
+Arabic script produced by Hanyi Fonts for the MiSans Global project.
+
+MiSans is licensed under the MiSans Font Intellectual Property License
+Agreement: free for commercial use worldwide; embedding in apps is allowed
+with this attribution. No modifications were made to the font files.
+
+Source: https://hyperos.mi.com/font/download
+License: https://hyperos.mi.com/font/download (MiSans Font Intellectual
+Property License Agreement)

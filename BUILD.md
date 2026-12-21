@@ -13,20 +13,42 @@
 - مكتبات Firebase (firebase-messaging/firebase-common/firebase-installations/play-services-*/transport-*)
 - **مفتاح التوقيع** `private/ks.jks` + كلمة سره في `private/ks.pass` (alias `egt`).
 
-### تغيير المفتاح — ٢١ ديسمبر ٢٠٢٦
-المفتاح الأصلي (`CN=EG.Train`, sha256 `8A:0D:A2:AB:FF:A7:F8:DD:C9:B9:2A:C5:22:C3:56:66:9A:F4:DE:95:9E:C2:B9:6C:17:07:E7:F6:86:E0:B7:A1`)
-اتفقد: الملف `private/ks.jks` مش موجود في المستودع ولا كلمة سره، فمفيش نسخة جديدة تقدر تتوقّع بنفس الهوية.
+### المفتاح — تصحيح ٢١ ديسمبر ٢٠٢٦
+كان مكتوب هنا إن المفتاح الأصلي اتفقد وإن ١.٩.٨+ اتوقّعت بمفتاح جديد. **ده مش صح.**
+المفتاح الأصلي موجود ومتشال من الريبو بشكل مشفّر: `signing/egtrain-signing.tar.gz.enc`
+(AES-256-CBC · PBKDF2-SHA256 · 600,000 دورة)، وجواه `ks.jks` + `ks.pass` + `key.pass`،
+والشهادة اللي جواه هي الأصلية:
 
-**المفتاح الحالي (من ١.٩.٨):**
-- RSA 2048، alias `egt`، صالح ٢٥ سنة (٢١ ديسمبر ٢٠٢٦ → ١٥ ديسمبر ٢٠٥١)
-- sha256: `24:62:CE:83:69:C8:25:36:D2:2B:64:FF:8A:94:7B:01:9B:2E:28:0B:1A:F3:E8:D1:10:2C:64:DE:EA:E3:E2:18`
-- ملفه `egtrain-ks-2026-12-21.jks` (برة المستودع، وكلمة سره في الـvault).
+`CN=EG.Train` · SHA-256 `8A:0D:A2:AB:FF:A7:F8:DD:C9:B9:2A:C5:22:C3:56:66:9A:F4:DE:95:9E:C2:B9:6C:17:07:E7:F6:86:E0:B7:A1`
+· alias `egt` · صالحة لحد ٢٠٥٤.
 
-**الأثر على المستخدمين:** أي نسخة موقّعة بالمفتاح الجديد **مش هتتركب فوق** نسخة موقّعة بالقديم (أندرويد بيرفض اختلاف التوقيع).
-كل مستخدم لازم يمسح النسخة القديمة ويثبّت الجديدة يدويًا مرة واحدة؛ بعد كده التحديث الذاتي بيشتغل عادي
-بالشرط إن كل النسخ الجاية تتوقّع بنفس المفتاح الجديد.
+كلمة سر التشفير مش في الريبو؛ في خزنة إنستنكت باسم `EG.Train signing key backup`، والاسترجاع:
 
-## التشغيل
+```bash
+openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 \
+  -in signing/egtrain-signing.tar.gz.enc -out signing.tar.gz
+tar xzf signing.tar.gz     # ks.jks  ks.pass  key.pass
+```
+
+**الأثر:** مفيش تغيير في الهوية. أي نسخة جديدة موقّعة بالمفتاح ده بتتركب فوق أي نسخة
+متثبتة من ١.٩.٧ أو ١.٩.١٠ (الاتنين اتوقّعوا بنفس الشهادة — شوف `BUILD-CONFIG.md`).
+
+## التشغيل — من ١.٩.١٣ وفوق
+السورس الجديد (مكتوب من الأول، مش مفكوك) في `app/` وله `app/build.sh` بنفس الخطوات والبوابات،
+و`app/BEHAVIOR-MAP.md` بيربط كل بند في `HANDOVER.md` بمكانه في الكود. `app-84/` بيفضل كمرجع
+للمقارنة مع ١.٩.٧ بس.
+
+```bash
+cd app
+JDK=/path/to/jdk-17 ANDROID_BUILD_TOOLS=/path/to/build-tools \
+ANDROID_JAR=/path/to/android-34/android.jar FCM_LIB=/path/to/firebase-jars \
+KEYSTORE=../private/ks.jks KEYSTORE_PASS_FILE=../private/ks.pass \
+KEYSTORE_KEY_PASS_FILE=../private/key.pass \
+PG_CONF=$PWD/fcm/r8-match.pro \
+./build.sh 98 1.9.13 out/EG.Train-1.9.13.apk r8
+```
+
+## التشغيل (app-84، المرجع القديم)
 ```bash
 cd app-84
 JDK=/path/to/jdk-17 \
