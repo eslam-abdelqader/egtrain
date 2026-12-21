@@ -100,19 +100,6 @@ PG_CONF=$PWD/fcm/r8-match.pro \
 
 ---
 
-## Publishing identity
-
-Every commit in this repo must use:
-
-```bash
-git config user.name  "Eslam Abdelqader"
-git config user.email "eslammabdelqaderr+egtrain@gmail.com"
-```
-
-Set it per-clone (`--local`) before the first commit. Commits authored as
-`Instinct <egtrain@local>` or any other identity make the app's history look like
-someone else edited it.
-
 ## ٥) دروس مدفوعة التمن (٣ أعطال حقيقية)
 
 **١. `resources.arsc` مضغوط → «App not installed».**
@@ -132,6 +119,18 @@ someone else edited it.
 العلاج: تصغير بمستوى المرجعي (بروفايل `r8-match.pro`) + بوابة ترفض أي أبك فيه إشارات
 Accessibility > ٥.
 
+**٤. Play Protect: «Harmful app blocked» على نمط الـdropper (١.٩.١٣).**
+١.٩.١٣ كان مطابق للمرجعي في الصلاحيات بالحرف (`diff` فاضي: ١١ صلاحية × ١١)، وفيه **٠** إشارة
+Accessibility، وبرضو اتقفل — والمرجعي ١.٩.٧ نفسه كان مقفول في نفس اليوم. يعني الكود مكانش
+الفرق. اللي كان موجود في الاتنين: التطبيق بينزّل الـAPK وبيشغّل المثبّت بنفسه
+(`REQUEST_INSTALL_PACKAGES` + `ACTION_INSTALL_PACKAGE` + `canRequestPackageInstalls`)، وده
+نمط «تطبيق بيثبّت تطبيق»، وPlay Protect بيقفل عليه أي حاجة مش موقّعة من متجر.
+العلاج (١.٩.١٤): التطبيق لسه بيقرأ `version.json` وبيتحقق من `sha256`، بس التنزيل بقى بـ
+`DownloadManager` في مجلد التنزيلات العام — من غير أي permission ومن غير أي intent تثبيت —
+والمستخدم بيدوس على الملف من التنزيلات، ونظام الملفات هو اللي بيثبّت. بوابة البناء بترفض أي
+أبك فيه `REQUEST_INSTALL_PACKAGES` أو `ACTION_INSTALL_PACKAGE` أو `canRequestPackageInstalls`
+أو `MANAGE_UNKNOWN_APP_SOURCES`.
+
 **الدرس الجامع:** أي اختلاف عن المرجعي ١.٩.٧ لازم يبقى **مقيس ومقصود**، مش نتيجة أداة
 بتعمل حاجة من غير ما نطلبها.
 
@@ -140,31 +139,34 @@ Accessibility > ٥.
 ## ٦) السلوك المطلوب (تطابق مع المرجعي)
 
 **المكوّنات (لازم تتواجد بالاسم في الـdex):**
-`eg.train.MainActivity` · `eg.train.ApkProvider` · `eg.train.UpdateJob` · `eg.train.TripService`
+`eg.train.MainActivity` · `eg.train.UpdateJob` · `eg.train.TripService`
 · `eg.train.Fcm` · `eg.train.WidgetConfig` · `eg.train.WidgetSmall` · `eg.train.WidgetMedium`
 · `eg.train.WidgetLarge` — ومعاهم `com.google.firebase.components.ComponentDiscoveryService`
 · `com.google.firebase.provider.FirebaseInitProvider` · `com.google.firebase.messaging.FirebaseMessagingService`
 · `com.google.firebase.iid.FirebaseInstanceIdReceiver`.
 
-**الصلاحيات (١١ بالظبط، وزيادة واحدة = بوابة تفشل):**
+**الصلاحيات (١٠ بالظبط من ١.٩.١٤، وأي اختلاف عن ده = بوابة تفشل):**
 `INTERNET` · `ACCESS_NETWORK_STATE` · `POST_NOTIFICATIONS` · `RECEIVE_BOOT_COMPLETED`
 · `ACCESS_FINE_LOCATION` · `ACCESS_COARSE_LOCATION` · `FOREGROUND_SERVICE`
-· `FOREGROUND_SERVICE_LOCATION` · `WAKE_LOCK` · `VIBRATE` · `REQUEST_INSTALL_PACKAGES`.
+· `FOREGROUND_SERVICE_LOCATION` · `WAKE_LOCK` · `VIBRATE`.
+دي مجموعة ١.٩.٧ ناقص `REQUEST_INSTALL_PACKAGES`: التطبيق مش بيثبّت نفسه، فمش بيعلن إنه يقدر.
 
 **إعدادات ثابتة:**
 - `package eg.train` · `minSdk 21` · `targetSdk 34` · `compileSdk 34`.
 - `android:debuggable` و`testOnly` و`sharedUserId`: **مش موجودين**.
-- provider الـAPK: authority `eg.train.apk` مع `grantUriPermissions`.
+- مفيش provider للـAPK (اتشال في ١.٩.١٤ مع الـupdater القديم).
 - Firebase: مشروع `eg-train` (FCM للإشعارات + Measurement Protocol للإحصاء).
 - GoatCounter: `https://egtrain.goatcounter.com/count` بمسارات `/open/<version>-a<sdk>`،
   `/install`، `/model/…`، `/search/…`، `/session/…`، `/gov/…`.
-- التحديث: `Updater` بيقرأ `version.json` → بينزّل الـAPK → بيتحقق من `sha256` → بيثبّت
-  من `ApkProvider` (FileProvider). **التحديث من جوه التطبيق، مفيش لينكات تثبيت يدوية.**
+- التحديث: `UpdateCheck` بيقرأ `version.json` → `ApkInstall` بينزّل الـAPK بـ`DownloadManager`
+  في التنزيلات العامة → بيتحقق من `sha256` على الملف اللي نزل (ولو مش مطابق بيتمسح) →
+  بانر «التحديث نزل في التنزيلات — دوس عليه» + زر بيفتح التنزيلات.
+  **التحديث بيتطلب من جوه التطبيق، ومفيش متصفح ومفيش لينك خارجي، والتطبيق مش بيثبّت نفسه.**
 - البيانات: `data-version.json` (الـrev) و`data.json` (الرحلات والخطوط)، و`assets/lines.json`
   بيتولّد وقت البناء من `data.json`.
 
 **قواعد إسلام اللي لازم تتحترم في أي كود جديد:**
 - مفيش أي سطر مصدر/إخلاء مسؤولية/«الموقع الرسمي» داخل واجهة التطبيق.
-- التحديث بيوصل من جوه التطبيق، مش برابط يتثبت يدوي.
+- التحديث بيوصل من جوه التطبيق، مش برابط يتثبت يدوي (الدوسة الأخيرة على الملف في التنزيلات).
 - التطبيق ما يطلعش «ضار» عند Play Protect.
 - نسخة واحدة بس على GitHub (غير المرجعي).

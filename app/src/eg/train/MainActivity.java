@@ -81,9 +81,12 @@ public class MainActivity extends Activity {
     private boolean booted;
     private boolean checkedThisOpen;
     private boolean lightMode;
+    private static final int ACT_NONE = 0;
+    private static final int ACT_DOWNLOAD = 1;
+    private static final int ACT_DOWNLOADS = 2;
+
     private boolean downloading;
-    private boolean bannerInstalls;
-    private boolean pendingInstall;
+    private int bannerAction;
     private String pendingUrl;
     private String pendingSha;
     private String tab = "search";
@@ -137,7 +140,6 @@ public class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
-        if (pendingInstall && ApkInstall.canInstall(this)) installUpdate();
         refreshNotifBar();
         sessionResume();
         checkTimetableOnOpen();
@@ -608,8 +610,10 @@ public class MainActivity extends Activity {
     }
 
     private void onBannerAction() {
-        if (bannerInstalls) {
+        if (bannerAction == ACT_DOWNLOAD) {
             startDownload();
+        } else if (bannerAction == ACT_DOWNLOADS) {
+            ApkInstall.openDownloads(this);
         } else {
             hideBannerSoon(0);
         }
@@ -630,7 +634,7 @@ public class MainActivity extends Activity {
                     if (versionCode < 0 || versionCode <= UpdateCheck.installedVersionCode(MainActivity.this)) return;
                     pendingUrl = url;
                     pendingSha = sha;
-                    bannerInstalls = true;
+                    bannerAction = ACT_DOWNLOAD;
                     showBanner("في نسخة جديدة من التطبيق: " + versionName, "تحديث", false, false);
                     askUpdateNotifications();
                 }
@@ -696,7 +700,7 @@ public class MainActivity extends Activity {
         } else if (app.newer) {
             pendingUrl = app.url;
             pendingSha = app.sha;
-            bannerInstalls = true;
+            bannerAction = ACT_DOWNLOAD;
             showBanner(head + " · " + lines, "تحديث", false, false);
         } else if (app.failed && feed.result != FeedSync.UPDATED && feed.result != FeedSync.SAME) {
             showBanner("مش قادر أتحقق دلوقتي. جرّب تاني.", null, true, false);
@@ -710,7 +714,7 @@ public class MainActivity extends Activity {
     }
 
     private void startDownload() {
-        bannerInstalls = false;
+        bannerAction = ACT_NONE;
         if (downloading || pendingUrl == null || pendingUrl.length() == 0) return;
         downloading = true;
         showBanner("بيحمّل التحديث… 0%", null, false, false);
@@ -731,9 +735,9 @@ public class MainActivity extends Activity {
                 downloading = false;
                 setBannerProgress(-1);
                 if (ok) {
-                    installUpdate();
+                    showUpdateReady();
                 } else {
-                    bannerInstalls = true;
+                    bannerAction = ACT_DOWNLOAD;
                     showBanner(downloadFailed(reason), "جرّب تاني", true, false);
                 }
             }
@@ -745,28 +749,21 @@ public class MainActivity extends Activity {
         if (reason.equals("sha") || reason.equals("size")) {
             return "الملف اللي نزل مش مطابق للأصل، فمسحته. جرّب تاني.";
         }
+        if (reason.equals("exists")) {
+            return "الملف موجود في التنزيلات بالفعل. دوس عليه من هناك.";
+        }
         if (reason.startsWith("http")) return "سيرفر التحميل رد بخطأ. جرّب تاني بعد شوية.";
         return "التحميل فشل. اتأكد من النت وجرّب تاني.";
     }
 
-    /** Starts the system installer, asking for the install permission first when needed. */
-    private void installUpdate() {
-        if (!ApkInstall.canInstall(this)) {
-            pendingInstall = true;
-            try {
-                Intent intent = new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-                        Uri.parse("package:" + getPackageName()));
-                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                startActivity(intent);
-                showBanner("فعّل «تثبيت تطبيقات غير معروفة» لـEG.Train، وارجع هنا وهيكمّل لوحده.", null, false, false);
-            } catch (Throwable ignored) {
-                showBanner("مش قادر أفتح شاشة الإذن. افتحها من إعدادات التطبيق.", null, true, false);
-            }
-            return;
-        }
-        pendingInstall = false;
-        ApkInstall.install(this);
-        showBanner("كمّل التركيب من الشاشة اللي فتحت.", null, false, true);
+    /**
+     * The update is sitting in Downloads. This app does not start an installer any more: the
+     * phone's file manager does, which is the same path a browser download takes.
+     */
+    private void showUpdateReady() {
+        bannerAction = ACT_DOWNLOADS;
+        showBanner("التحديث نزل في التنزيلات — دوس عليه", "افتح التنزيلات", false, true);
+        hideBannerSoon(20000);
     }
 
     private String myVersion() {

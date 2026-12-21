@@ -33,10 +33,13 @@ PY
 "$BT/apksigner" verify --print-certs "$APK" 2>/dev/null | grep -qi "$EXPECT_CERT" \
   || fail "signing certificate is not the original EG.Train key ($EXPECT_CERT)"
 
-# 4. permissions identical to the reference, both directions
+# 4. permissions: the reference set minus REQUEST_INSTALL_PACKAGES, and that one must be gone
 "$BT/aapt2" dump permissions "$APK" | tail -n +2 | sort > "$TMP/perm_new"
-"$BT/aapt2" dump permissions "$REF" | tail -n +2 | sort > "$TMP/perm_ref"
-diff -u "$TMP/perm_ref" "$TMP/perm_new" >&2 || fail "permissions differ from the reference build"
+"$BT/aapt2" dump permissions "$REF" | tail -n +2 | grep -v "REQUEST_INSTALL_PACKAGES" | sort > "$TMP/perm_ref"
+diff -u "$TMP/perm_ref" "$TMP/perm_new" >&2 || fail "permissions differ from the reference build (minus REQUEST_INSTALL_PACKAGES)"
+if grep -q "REQUEST_INSTALL_PACKAGES" "$TMP/perm_new"; then
+  fail "REQUEST_INSTALL_PACKAGES is back in the manifest; the app must not install packages itself"
+fi
 
 # 5. SDK range
 "$BT/aapt2" dump badging "$APK" 2>/dev/null | grep -q "sdkVersion:'21'" || fail "minSdkVersion is not 21"
@@ -52,7 +55,7 @@ REQUIRED = [
     'com/google/firebase/provider/FirebaseInitProvider',
     'com/google/firebase/iid/FirebaseInstanceIdReceiver',
     'com/google/firebase/messaging/FirebaseMessagingService',
-    'eg/train/MainActivity', 'eg/train/ApkProvider', 'eg/train/UpdateJob',
+    'eg/train/MainActivity', 'eg/train/UpdateJob',
     'eg/train/TripService', 'eg/train/Fcm', 'eg/train/WidgetConfig',
     'eg/train/WidgetSmall', 'eg/train/WidgetMedium', 'eg/train/WidgetLarge',
 ]
@@ -75,4 +78,14 @@ if new_acc > 5:
     raise SystemExit(1)
 PY
 
-echo "gate 5 OK: arsc stored, aligned, cert, permissions, sdk 21/34, dex surface"
+# 7. the update path must be the system download manager, and never an installer
+if ! grep -aq "Landroid/app/DownloadManager;" "$TMP/new.dex"; then
+  fail "dex does not reference the system DownloadManager; the update download path is missing"
+fi
+for symbol in "android.intent.action.INSTALL_PACKAGE" "canRequestPackageInstalls" "MANAGE_UNKNOWN_APP_SOURCES"; do
+  if grep -aq "$symbol" "$TMP/new.dex"; then
+    fail "dex still references $symbol; the app must not install packages itself"
+  fi
+done
+
+echo "gate 5 OK: arsc stored, aligned, cert, permissions (10, no REQUEST_INSTALL_PACKAGES), sdk 21/34, dex surface, no installer"
