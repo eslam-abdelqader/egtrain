@@ -34,7 +34,7 @@ ANDROID_BUILD_TOOLS=/path/to/build-tools \
 ANDROID_JAR=/path/to/android-34/android.jar \
 FCM_LIB=/path/to/firebase-jars \
 KEYSTORE=../private/ks.jks KEYSTORE_PASS_FILE=../private/ks.pass \
-./build.sh 93 1.9.8
+./build.sh 94 1.9.9
 ```
 الاختبارات بتشتغل أول حاجة؛ لو فشلت البناء بيقف.
 
