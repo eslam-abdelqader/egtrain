@@ -762,20 +762,24 @@ public class MainActivity extends Activity {
      * phone's file manager does, which is the same path a browser download takes.
      */
     /**
-     * The update is in Downloads and the user gets a notification that opens it. This app
-     * never installs anything: Android refuses an install request from an app without the
-     * install permission, and declaring that permission is what gets the app flagged.
+     * The update is ready: the notification says so, then the phone's install screen opens on
+     * the downloaded file. If the screen cannot be opened the file is still in Downloads, so
+     * the banner falls back to pointing at it.
      */
     private void showUpdateReady() {
-        bannerAction = ACT_DOWNLOADS;
         boolean posted = Notifs.postUpdateReady(this, NOTIF_UPDATE_READY, "EG.Train",
                 "التحديث جاهز — دوس تثبّته");
-        if (posted) {
-            showBanner("التحديث جاهز — دوس على الإشعار", "افتح التنزيلات", false, true);
+        if (ApkInstall.install(this)) {
+            bannerAction = ACT_NONE;
+            showBanner("كمّل التركيب من الشاشة اللي فتحت.", null, false, true);
+            hideBannerSoon(8000);
         } else {
-            showBanner("التحديث نزل في التنزيلات — دوس عليه", "افتح التنزيلات", false, true);
+            bannerAction = ACT_DOWNLOADS;
+            showBanner(posted ? "التحديث جاهز — دوس على الإشعار"
+                            : "التحديث نزل في التنزيلات — دوس عليه",
+                    "افتح التنزيلات", false, true);
+            hideBannerSoon(20000);
         }
-        hideBannerSoon(20000);
     }
 
     private String myVersion() {

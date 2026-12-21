@@ -80,7 +80,7 @@ final class Notifs {
     }
 
 
-    /** "Update ready" notification; tapping it opens the Downloads screen where the APK sits. */
+    /** "Update ready" notification; tapping it re-opens the install screen on the APK. */
     static boolean postUpdateReady(Context context, int id, String title, String body) {
         if (!allowed(context)) return false;
         NotificationManager manager = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
@@ -92,15 +92,16 @@ final class Notifs {
                 .setContentText(body)
                 .setStyle(new Notification.BigTextStyle().bigText(body))
                 .setAutoCancel(true)
-                .setContentIntent(downloads(context, id));
+                .setContentIntent(install(context, id));
         manager.notify(id, builder.build());
         return true;
     }
 
-    /** Opens the phone's Downloads screen, where the finished APK is waiting. */
-    static PendingIntent downloads(Context context, int requestCode) {
-        Intent intent = new Intent(DownloadManager.ACTION_VIEW_DOWNLOADS);
-        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+    /** PendingIntent that opens the phone's install screen on the downloaded update. */
+    static PendingIntent install(Context context, int requestCode) {
+        Intent intent = new Intent(Intent.ACTION_VIEW);
+        intent.setDataAndType(ApkProvider.uri(), "application/vnd.android.package-archive");
+        intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
         int flags = Build.VERSION.SDK_INT >= 23 ? PendingIntent.FLAG_IMMUTABLE : 0;
         return PendingIntent.getActivity(context, requestCode, intent, flags);
     }
