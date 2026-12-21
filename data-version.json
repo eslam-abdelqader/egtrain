@@ -1,9 +1,9 @@
 {
-  "dataVersion": 66,
+  "dataVersion": 67,
   "url": "https://github.com/eslam-abdelqader/egtrain/releases/download/data/data.json",
-  "sha256": "b562b2e2dc0efe3c645b5978f6aef9539c11b8ed27e610bb57fbf846f53311de",
-  "bytes": 981248,
-  "generatedAt": "2026-12-20T03:30:48Z",
+  "sha256": "4b0e03fc988ae14191ef3464673a7029a951379c26f0761c335e079c122643b2",
+  "bytes": 879850,
+  "generatedAt": "2026-12-21T04:00:00Z",
   "runs": 1354,
   "withStops": 867,
   "withoutStops": 487,
