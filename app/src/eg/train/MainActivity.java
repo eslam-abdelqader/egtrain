@@ -760,10 +760,20 @@ public class MainActivity extends Activity {
      * The update is sitting in Downloads. This app does not start an installer any more: the
      * phone's file manager does, which is the same path a browser download takes.
      */
+    /**
+     * Opens the phone's install screen on the downloaded file. If that cannot be opened the
+     * file is still sitting in Downloads, so the banner falls back to pointing at it.
+     */
     private void showUpdateReady() {
-        bannerAction = ACT_DOWNLOADS;
-        showBanner("التحديث نزل في التنزيلات — دوس عليه", "افتح التنزيلات", false, true);
-        hideBannerSoon(20000);
+        if (ApkInstall.install(this)) {
+            bannerAction = ACT_NONE;
+            showBanner("كمّل التركيب من الشاشة اللي فتحت.", null, false, true);
+            hideBannerSoon(8000);
+        } else {
+            bannerAction = ACT_DOWNLOADS;
+            showBanner("التحديث نزل في التنزيلات — دوس عليه", "افتح التنزيلات", false, true);
+            hideBannerSoon(20000);
+        }
     }
 
     private String myVersion() {
