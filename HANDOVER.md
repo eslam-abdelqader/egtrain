@@ -100,6 +100,19 @@ PG_CONF=$PWD/fcm/r8-match.pro \
 
 ---
 
+## Publishing identity
+
+Every commit in this repo must use:
+
+```bash
+git config user.name  "Eslam Abdelqader"
+git config user.email "eslammabdelqaderr+egtrain@gmail.com"
+```
+
+Set it per-clone (`--local`) before the first commit. Commits authored as
+`Instinct <egtrain@local>` or any other identity make the app's history look like
+someone else edited it.
+
 ## ٥) دروس مدفوعة التمن (٣ أعطال حقيقية)
 
 **١. `resources.arsc` مضغوط → «App not installed».**
