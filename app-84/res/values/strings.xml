@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="gcm_defaultSenderId">462647577309</string>
+    <string name="google_api_key">AIzaSyAxKyr2CvRMBby9KOmLRBZdt5LvRf45W5M</string>
+    <string name="google_app_id">1:462647577309:android:8ec107f1b121ddaf65e934</string>
+    <string name="project_id">eg-train</string>
+</resources>

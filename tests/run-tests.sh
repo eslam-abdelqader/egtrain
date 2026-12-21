@@ -5,7 +5,7 @@ set -e
 ROOT="$(cd "$(dirname "$0")" && pwd)"
 APP="${1:-$ROOT/../app-84}"
 TC="$ROOT/../toolchain"
-JDK="$TC/jdk-17.0.21.1+2"
+JDK="${JDK:-$TC/jdk-17.0.21.1+2}"
 OUT="$ROOT/../build-work/test-cls"
 
 rm -rf "$OUT"

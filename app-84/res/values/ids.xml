@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <item type="id" name="w_d1" />
+    <item type="id" name="w_d2" />
+    <item type="id" name="w_d3" />
+    <item type="id" name="w_d4" />
+    <item type="id" name="w_date" />
+    <item type="id" name="w_div1" />
+    <item type="id" name="w_div2" />
+    <item type="id" name="w_div3" />
+    <item type="id" name="w_div4" />
+    <item type="id" name="w_icon" />
+    <item type="id" name="w_n1" />
+    <item type="id" name="w_n2" />
+    <item type="id" name="w_n3" />
+    <item type="id" name="w_n4" />
+    <item type="id" name="w_next_sub" />
+    <item type="id" name="w_next_time" />
+    <item type="id" name="w_row1" />
+    <item type="id" name="w_row2" />
+    <item type="id" name="w_row3" />
+    <item type="id" name="w_row4" />
+    <item type="id" name="w_t1" />
+    <item type="id" name="w_t2" />
+    <item type="id" name="w_t3" />
+    <item type="id" name="w_t4" />
+    <item type="id" name="w_title" />
+</resources>

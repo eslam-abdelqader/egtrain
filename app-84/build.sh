@@ -1,0 +1,83 @@
+#!/bin/bash
+# EG.Train build: aapt2 link + javac + d8/R8 + apksigner, no Gradle.
+#
+# Needs:
+#   JDK 17            (env JDK or ../toolchain/jdk-17.0.21.1+2)
+#   Android SDK       build-tools (aapt2, d8, apksigner, zipalign) and platform-34/android.jar
+#                     (env ANDROID_BUILD_TOOLS / ANDROID_JAR, or ../toolchain/android-14 and
+#                      ../toolchain/plat/android-34/android.jar)
+#   Firebase jars     firebase-messaging, firebase-common, firebase-installations, play-services-*,
+#                     transport-* (env FCM_LIB, default ../fcm/lib with *.aar/*.jar)
+#   Signing key       ../private/ks.jks + ../private/ks.pass (the original key, alias egt)
+#
+# Usage: ./build.sh <versionCode> <versionName> [out.apk]
+set -e
+ROOT="$(cd "$(dirname "$0")" && pwd)"
+JDK="${JDK:-$ROOT/../toolchain/jdk-17.0.21.1+2}"
+BT="${ANDROID_BUILD_TOOLS:-$ROOT/../toolchain/android-14}"
+AJAR="${ANDROID_JAR:-$ROOT/../toolchain/plat/android-34/android.jar}"
+FCM="${FCM_LIB:-$ROOT/../fcm/lib}"
+KS="${KEYSTORE:-$ROOT/../private/ks.jks}"
+KSPASS="${KEYSTORE_PASS_FILE:-$ROOT/../private/ks.pass}"
+VC="${1:?versionCode}"
+VN="${2:?versionName}"
+OUT="${3:-$ROOT/../out/EG.Train-$VN.apk}"
+BUILD="$ROOT/../build-work"
+rm -rf "$BUILD"; mkdir -p "$BUILD/cls" "$BUILD/dex" "$BUILD/pkg" "$(dirname "$OUT")"
+
+# 1. tests first: a red test stops the build before anything is packed
+bash "$ROOT/../tests/run-tests.sh" "$ROOT"
+
+# 2. resources
+"$BT/aapt2" compile --dir "$ROOT/res" -o "$BUILD/res.zip"
+"$BT/aapt2" link -o "$BUILD/base.apk" -I "$AJAR" --manifest "$ROOT/AndroidManifest.xml" \
+  -R "$BUILD/res.zip" --auto-add-overlay \
+  --min-sdk-version 21 --target-sdk-version 34 --version-code "$VC" --version-name "$VN" \
+  --custom-package eg.train --java "$BUILD/gen"
+
+# 3. java -> class
+LIB_ARR=()
+for f in "$FCM"/*.jar; do LIB_ARR+=("$f"); done
+for f in "$FCM"/*.aar; do
+  n="$(basename "$f" .aar)"
+  if unzip -p "$f" classes.jar > "$BUILD/$n-classes.jar" 2>/dev/null; then LIB_ARR+=("$BUILD/$n-classes.jar"); fi
+done
+LIBJARS="$(IFS=:; echo "${LIB_ARR[*]}")"
+"$JDK/bin/javac" -encoding UTF-8 -source 8 -target 8 -nowarn \
+  -bootclasspath "$AJAR" -cp "$AJAR$LIBJARS" -d "$BUILD/cls" \
+  $(find "$ROOT/src" "$BUILD/gen" -name '*.java')
+
+# 4. dex (d8 for a test build; R8 with the release proguard file for a shippable one)
+"$BT/d8" --min-api 21 --lib "$AJAR" --output "$BUILD/dex" $(find "$BUILD/cls" -name '*.class') "${LIB_ARR[@]}"
+
+# 5. package: base.apk + classes.dex + assets
+python3 - "$BUILD" "$ROOT" <<'PY'
+import sys, zipfile, os
+b, root = sys.argv[1], sys.argv[2]
+z = zipfile.ZipFile(os.path.join(b, 'base.apk'))
+o = zipfile.ZipFile(os.path.join(b, 'unsigned.apk'), 'w', zipfile.ZIP_DEFLATED)
+for i in z.infolist():
+    o.writestr(i.filename, z.read(i.filename))
+for f in sorted(os.listdir(os.path.join(b, 'dex'))):
+    if f.endswith('.dex'):
+        o.write(os.path.join(b, 'dex', f), f)
+assets = os.path.join(root, 'assets')
+for r, _, files in os.walk(assets):
+    for f in files:
+        p = os.path.join(r, f)
+        o.write(p, 'assets/' + os.path.relpath(p, assets))
+o.close()
+PY
+
+# 6. align + sign with the project key (same key = in-app updates keep working)
+"$BT/zipalign" -f 4 "$BUILD/unsigned.apk" "$BUILD/aligned.apk"
+# passwords go in by file: so they never appear on a command line or in a transcript
+# separate files: apksigner reads one password line per file
+KPASS="${KEYSTORE_KEY_PASS_FILE:-$KSPASS}"
+"$BT/apksigner" sign --ks "$KS" --ks-key-alias "${KEY_ALIAS:-egt}" \
+  --ks-pass "file:$KSPASS" --key-pass "file:$KPASS" \
+  --out "$OUT" "$BUILD/aligned.apk"
+"$BT/apksigner" verify "$OUT"
+"$BT/aapt" dump badging "$OUT" | head -3
+echo "built $OUT"
+ls -l "$OUT"
