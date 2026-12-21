@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
   EG.Train.
-  The permission set is fixed at eleven and must stay identical to the shipped 1.9.7 build.
-  REQUEST_INSTALL_PACKAGES is needed for the in-app update: the app opens the phone's install
-  screen on the downloaded APK, and Android's installer drops the request from an app that
-  does not declare it (AOSP InstallStart, targetSdk >= 26). Changing the set breaks the gate.
+  The permission set is fixed at ten, and it is the 1.9.7 set minus REQUEST_INSTALL_PACKAGES.
+  This app never installs anything: the update is downloaded into Downloads and the user taps
+  the file there. Declaring the install permission is what makes Play Protect flag the app.
+  Changing the set breaks the build gate.
 -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="eg.train">
@@ -19,7 +19,6 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.VIBRATE" />
-    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
     <application
         android:hardwareAccelerated="true"
@@ -78,13 +77,6 @@
             android:exported="true"
             android:label="اختار المحطة"
             android:theme="@style/AppTheme" />
-
-        <!-- Hands the downloaded APK to the installer without any storage permission. -->
-        <provider
-            android:name=".ApkProvider"
-            android:authorities="eg.train.apk"
-            android:exported="false"
-            android:grantUriPermissions="true" />
 
         <service
             android:name=".UpdateJob"

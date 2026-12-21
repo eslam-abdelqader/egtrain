@@ -1,5 +1,6 @@
 package eg.train;
 
+import android.app.DownloadManager;
 import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
@@ -76,6 +77,32 @@ final class Notifs {
                 .setContentIntent(open(context, url, id));
         manager.notify(id, builder.build());
         return true;
+    }
+
+
+    /** "Update ready" notification; tapping it opens the Downloads screen where the APK sits. */
+    static boolean postUpdateReady(Context context, int id, String title, String body) {
+        if (!allowed(context)) return false;
+        NotificationManager manager = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
+        if (manager == null) return false;
+        ensureChannels(context);
+        Notification.Builder builder = builder(context, CHANNEL_UPDATES);
+        builder.setSmallIcon(android.R.drawable.stat_sys_download_done)
+                .setContentTitle(title)
+                .setContentText(body)
+                .setStyle(new Notification.BigTextStyle().bigText(body))
+                .setAutoCancel(true)
+                .setContentIntent(downloads(context, id));
+        manager.notify(id, builder.build());
+        return true;
+    }
+
+    /** Opens the phone's Downloads screen, where the finished APK is waiting. */
+    static PendingIntent downloads(Context context, int requestCode) {
+        Intent intent = new Intent(DownloadManager.ACTION_VIEW_DOWNLOADS);
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        int flags = Build.VERSION.SDK_INT >= 23 ? PendingIntent.FLAG_IMMUTABLE : 0;
+        return PendingIntent.getActivity(context, requestCode, intent, flags);
     }
 
     /** PendingIntent back into the app, or to a link the owner sent. */

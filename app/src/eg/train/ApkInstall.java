@@ -145,7 +145,6 @@ final class ApkInstall {
                 }
                 if (status == DownloadManager.STATUS_SUCCESSFUL) {
                     String why = checkSha(manager, id, sha);
-                    if (why == null && !copyToCache(manager, id, app)) why = "net";
                     if (why == null) {
                         savedName = name;
                         finish(callback, true, "");
@@ -203,58 +202,6 @@ final class ApkInstall {
                 callback.done(ok, why);
             }
         });
-    }
-
-    /**
-     * Copies the verified download into the app's cache so the provider can hand it to the
-     * installer. The copy in Downloads stays where it is, as a file the user can always find.
-     */
-    private static boolean copyToCache(DownloadManager manager, long id, Context app) {
-        InputStream in = null;
-        OutputStream out = null;
-        try {
-            ParcelFileDescriptor descriptor = manager.openDownloadedFile(id);
-            if (descriptor == null) return false;
-            in = new FileInputStream(descriptor.getFileDescriptor());
-            File target = ApkProvider.file(app);
-            File dir = target.getParentFile();
-            if (dir != null && !dir.exists()) dir.mkdirs();
-            if (target.exists() && !target.delete()) return false;
-            out = new FileOutputStream(target);
-            byte[] buffer = new byte[65536];
-            int n;
-            while ((n = in.read(buffer)) > 0) out.write(buffer, 0, n);
-            out.flush();
-            return target.length() > 0;
-        } catch (Throwable t) {
-            return false;
-        } finally {
-            if (out != null) {
-                try {
-                    out.close();
-                } catch (Throwable ignored) {
-                }
-            }
-            if (in != null) {
-                try {
-                    in.close();
-                } catch (Throwable ignored) {
-                }
-            }
-        }
-    }
-
-    /** Opens the phone's install screen on the downloaded file; the user taps Install. */
-    static boolean install(Context context) {
-        try {
-            Intent intent = new Intent(Intent.ACTION_VIEW);
-            intent.setDataAndType(ApkProvider.uri(), "application/vnd.android.package-archive");
-            intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
-            context.startActivity(intent);
-            return true;
-        } catch (Throwable ignored) {
-            return false;
-        }
     }
 
     /** Opens the phone's Downloads screen; the user taps the APK there. */
