@@ -61,7 +61,7 @@ LIBJARS="$(IFS=:; echo "${LIB_ARR[*]}")"
 if [ "${4:-}" = "r8" ]; then
   echo "--- dex with R8 ---"
   "$JDK/bin/java" -Xmx2g -cp "$BT/lib/d8.jar" com.android.tools.r8.R8 --release --min-api 21 \
-    --lib "$AJAR" --pg-conf "$ROOT/fcm/r8.pro" --output "$BUILD/dex" \
+    --lib "$AJAR" --pg-conf "${PG_CONF:-$ROOT/fcm/r8.pro}" --output "$BUILD/dex" \
     $(find "$BUILD/cls" -name '*.class') "${LIB_ARR[@]}"
 else
   "$BT/d8" --min-api 21 --lib "$AJAR" --output "$BUILD/dex" $(find "$BUILD/cls" -name '*.class') "${LIB_ARR[@]}"
