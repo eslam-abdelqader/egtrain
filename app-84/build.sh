@@ -25,6 +25,15 @@ OUT="${3:-$ROOT/../out/EG.Train-$VN.apk}"
 BUILD="$ROOT/../build-work"
 rm -rf "$BUILD"; mkdir -p "$BUILD/cls" "$BUILD/dex" "$BUILD/pkg" "$(dirname "$OUT")"
 
+# 0. refuse to build from a source tree that still has decompiler stubs.
+#    A stub compiles fine and only blows up on the phone, so this gate is not optional.
+if grep -rn "Method not decompiled" "$ROOT/src" >/dev/null 2>&1; then
+  echo "BUILD STOPPED: decompiler stub(s) left in the source:" >&2
+  grep -rn "Method not decompiled" "$ROOT/src" >&2
+  echo "Reconstruct them before building." >&2
+  exit 1
+fi
+
 # 1. tests first: a red test stops the build before anything is packed
 bash "$ROOT/../tests/run-tests.sh" "$ROOT"
 
