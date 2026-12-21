@@ -13,7 +13,7 @@ final class UpdNet {
     }
 
     /* loaded from: classes.dex */
-    final class Result {
+    static final class Result {
         long bytes;
         boolean ok;
         java.lang.String sha;
@@ -26,45 +26,110 @@ final class UpdNet {
     private UpdNet() {
     }
 
-    /* JADX INFO: Access modifiers changed from: package-private */
-    /* JADX WARN: Code restructure failed: missing block: B:127:0x00ca, code lost:
-    
-        r6 = -1;
-     */
-    /* JADX WARN: Code restructure failed: missing block: B:21:0x00a1, code lost:
-    
-        if (r8 == 200) goto L147;
-     */
-    /* JADX WARN: Code restructure failed: missing block: B:22:0x00a3, code lost:
-    
-        r3.why = "http " + r8;
-     */
-    /* JADX WARN: Code restructure failed: missing block: B:23:0x00b6, code lost:
-    
-        if (r10 == null) goto L37;
-     */
-    /* JADX WARN: Code restructure failed: missing block: B:33:0x00b8, code lost:
-    
-        r10.disconnect();
-     */
-    /* JADX WARN: Code restructure failed: missing block: B:37:0x00c5, code lost:
-    
-        r6 = r10.getContentLengthLong();
-     */
-    /* JADX WARN: Removed duplicated region for block: B:107:0x0199 A[EXC_TOP_SPLITTER, SYNTHETIC] */
-    /* JADX WARN: Removed duplicated region for block: B:120:0x01a9 A[EXC_TOP_SPLITTER, SYNTHETIC] */
-    /* JADX WARN: Removed duplicated region for block: B:72:0x0150 A[EXC_TOP_SPLITTER, SYNTHETIC] */
-    /* JADX WARN: Removed duplicated region for block: B:90:0x0177 A[EXC_TOP_SPLITTER, SYNTHETIC] */
-    /*
-        Code decompiled incorrectly, please refer to instructions dump.
-        To view partially-correct add '--show-bad-code' argument
-    */
-    public static eg.train.UpdNet.Result fetch(java.lang.String r16, java.io.File r17, java.lang.String r18, eg.train.UpdNet.Progress r19) {
-        /*
-            Method dump skipped, instructions count: 464
-            To view this dump add '--comments-level debug' option
-        */
-        throw new UnsupportedOperationException("Method not decompiled: eg.train.UpdNet.fetch(java.lang.String, java.io.File, java.lang.String, eg.train.UpdNet$Progress):eg.train.UpdNet$Result");
+    /* Package-visible: downloads url into out, checking the size and the sha256 when the
+       server sends a length or the caller passes an expected hash. Writes to out.part and
+       renames only when everything matched, so a bad download never replaces a good file. */
+    public static eg.train.UpdNet.Result fetch(java.lang.String url, java.io.File out, java.lang.String expectedSha, eg.train.UpdNet.Progress p) {
+        eg.train.UpdNet.Result r = new eg.train.UpdNet.Result();
+        java.io.File part = new java.io.File(out.getAbsolutePath() + ".part");
+        java.lang.String u = url;
+        int hop = 0;
+        while (hop <= HOPS) {
+            java.net.HttpURLConnection c = null;
+            try {
+                c = (java.net.HttpURLConnection) new java.net.URL(u).openConnection();
+                c.setInstanceFollowRedirects(false);
+                c.setConnectTimeout(CONNECT_MS);
+                c.setReadTimeout(READ_MS);
+                c.setUseCaches(false);
+                c.setRequestProperty("User-Agent", UA);
+                int code = c.getResponseCode();
+                if (code == 301 || code == 302 || code == 303 || code == 307 || code == 308) {
+                    java.lang.String loc = c.getHeaderField("Location");
+                    c.disconnect();
+                    c = null;
+                    if (loc == null || loc.length() == 0) {
+                        r.why = "redirect";
+                        break;
+                    }
+                    u = new java.net.URL(new java.net.URL(u), loc).toString();
+                    hop++;
+                    continue;
+                }
+                if (code != 200) {
+                    r.why = "http " + code;
+                    break;
+                }
+                long total;
+                try {
+                    total = c.getContentLengthLong();
+                } catch (java.lang.Throwable t) {
+                    total = -1L;
+                }
+                if (total <= 0) {
+                    total = c.getContentLength();
+                }
+                java.security.MessageDigest md = java.security.MessageDigest.getInstance("SHA-256");
+                java.io.File parent = out.getParentFile();
+                if (parent != null && !parent.exists()) {
+                    parent.mkdirs();
+                }
+                java.io.InputStream in = c.getInputStream();
+                java.io.FileOutputStream fos = new java.io.FileOutputStream(part);
+                byte[] buf = new byte[16384];
+                long done = 0;
+                int lastPct = -2;
+                int n;
+                while ((n = in.read(buf)) > 0) {
+                    fos.write(buf, 0, n);
+                    md.update(buf, 0, n);
+                    done += n;
+                    if (p != null) {
+                        int pct = total > 0 ? (int) ((100 * done) / total) : -1;
+                        if (pct != lastPct) {
+                            p.on(done, total);
+                            lastPct = pct;
+                        }
+                    }
+                }
+                fos.flush();
+                fos.close();
+                in.close();
+                r.bytes = done;
+                r.sha = hex(md.digest());
+                if (total > 0 && done != total) {
+                    r.why = "size";
+                    break;
+                }
+                if (expectedSha != null && expectedSha.trim().length() > 0 && !sameSha(expectedSha, r.sha)) {
+                    r.why = "sha";
+                    break;
+                }
+                if (!part.renameTo(out)) {
+                    out.delete();
+                    if (!part.renameTo(out)) {
+                        r.why = "write";
+                        break;
+                    }
+                }
+                r.ok = true;
+                break;
+            } catch (java.lang.Throwable t) {
+                r.why = t.getClass().getSimpleName() + ": " + t.getMessage();
+                break;
+            } finally {
+                if (c != null) {
+                    try {
+                        c.disconnect();
+                    } catch (java.lang.Throwable ignore) {
+                    }
+                }
+            }
+        }
+        if (!r.ok) {
+            part.delete();
+        }
+        return r;
     }
 
     private static java.lang.String hex(byte[] bArr) {

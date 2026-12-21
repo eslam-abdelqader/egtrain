@@ -102,18 +102,70 @@ final class Net {
 
     static void request2(final java.lang.String str, final java.lang.String str2, final java.lang.String str3, final java.lang.String str4, final eg.train.Net.Cb3 cb3, final int i2, final int i3) {
         new java.lang.Thread(new java.lang.Runnable() { // from class: eg.train.Net.2
-            /* JADX WARN: Removed duplicated region for block: B:40:0x011a  */
             @Override // java.lang.Runnable
-            /*
-                Code decompiled incorrectly, please refer to instructions dump.
-                To view partially-correct add '--show-bad-code' argument
-            */
             public void run() {
-                /*
-                    Method dump skipped, instructions count: 303
-                    To view this dump add '--comments-level debug' option
-                */
-                throw new UnsupportedOperationException("Method not decompiled: eg.train.Net.AnonymousClass2.run():void");
+                int code = -1;
+                String body = null;
+                String etag = null;
+                java.net.HttpURLConnection c = null;
+                try {
+                    java.net.URL u = new java.net.URL(str);
+                    c = (java.net.HttpURLConnection) u.openConnection();
+                    c.setConnectTimeout(i2);
+                    c.setReadTimeout(i3);
+                    c.setInstanceFollowRedirects(true);
+                    c.setRequestProperty("User-Agent", UA);
+                    c.setRequestProperty("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8");
+                    c.setRequestProperty("Accept-Language", "ar,en;q=0.8");
+                    c.setRequestProperty("Accept-Encoding", "gzip");
+                    c.setRequestProperty("Cache-Control", "no-cache");
+                    if (str4 != null && str4.length() > 0) {
+                        c.setRequestProperty("If-None-Match", str4);
+                    }
+                    String ck = cookieHeader(str);
+                    if (ck != null && ck.length() > 0) {
+                        c.setRequestProperty("Cookie", ck);
+                    }
+                    if ("POST".equalsIgnoreCase(str2)) {
+                        byte[] bytes = str3.getBytes("UTF-8");
+                        c.setRequestMethod("POST");
+                        c.setDoOutput(true);
+                        c.setRequestProperty("Content-Type", "application/x-www-form-urlencoded; charset=utf-8");
+                        c.setFixedLengthStreamingMode(bytes.length);
+                        java.io.OutputStream os = c.getOutputStream();
+                        os.write(bytes);
+                        os.flush();
+                        os.close();
+                    }
+                    code = c.getResponseCode();
+                    storeCookies(str, c.getHeaderFields());
+                    etag = c.getHeaderField("ETag");
+                    java.io.InputStream in = code >= 400 ? c.getErrorStream() : c.getInputStream();
+                    if (in != null) {
+                        String enc = c.getContentEncoding();
+                        if (enc != null && enc.toLowerCase().contains("gzip")) {
+                            in = new java.util.zip.GZIPInputStream(in);
+                        }
+                        body = readAll(in);
+                    }
+                } catch (java.lang.Throwable t) {
+                    code = -1;
+                    body = t.getClass().getSimpleName() + ": " + t.getMessage();
+                    etag = null;
+                } finally {
+                    if (c != null) {
+                        c.disconnect();
+                    }
+                }
+                final int fCode = code;
+                final String fBody = body;
+                final String fEtag = etag;
+                UI.post(new java.lang.Runnable() {
+                    @Override // java.lang.Runnable
+                    public void run() {
+                        cb3.done(fCode, fBody, fEtag);
+                    }
+                });
             }
         }).start();
     }

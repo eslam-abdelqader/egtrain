@@ -295,12 +295,44 @@ public class MainActivity extends android.app.Activity {
         Code decompiled incorrectly, please refer to instructions dump.
         To view partially-correct add '--show-bad-code' argument
     */
-    public void finishCheck(eg.train.MainActivity.Check r9, eg.train.MainActivity.Check r10) {
-        /*
-            Method dump skipped, instructions count: 235
-            To view this dump add '--comments-level debug' option
-        */
-        throw new UnsupportedOperationException("Method not decompiled: eg.train.MainActivity.finishCheck(eg.train.MainActivity$Check, eg.train.MainActivity$Check):void");
+    public void finishCheck(eg.train.MainActivity.Check check, eg.train.MainActivity.Check check2) {
+        stopSpin();
+        java.lang.String version = myVersion();
+        java.lang.String head;
+        if (check.failed) {
+            head = "مش قادر أتحقق من نسخة التطبيق";
+        } else if (check.newer) {
+            head = "في نسخة جديدة: " + check.name + " · نسختك " + version;
+        } else {
+            head = "التطبيق محدّث لآخر نسخة (" + version + ")";
+        }
+        java.lang.String lines;
+        if (check2.result == 1) {
+            lines = "اتحدّثت الجداول: " + check2.lines + " خط" + (check2.changes > 0 ? " · " + check2.changes + " تغيير" : " · مفيش تغييرات");
+        } else if (check2.result == 0) {
+            lines = "الخطوط على آخر نسخة";
+        } else {
+            lines = "الخطوط زي ما هي";
+        }
+        if (check.skipped) {
+            showBanner(lines, null, false, check2.result == 0);
+        } else if (check.newer) {
+            this.pendingUrl = check.url;
+            this.pendingSha = check.sha;
+            this.bannerInstalls = true;
+            showBanner(head + " · " + lines, "تحديث", false, false);
+        } else if (check.failed && check2.result != 1 && check2.result != 0) {
+            showBanner("مش قادر أتحقق دلوقتي. جرّب تاني.", null, true, false);
+            hideBannerSoon(3000);
+            showBanner(head + " · " + lines, null, false, check2.result == 0);
+        } else {
+            showBanner(head + " · " + lines, null, false, check2.result == 0);
+        }
+        hideBannerSoon(4000);
+        eg.train.SearchScreen searchScreen = this.search;
+        if (searchScreen != null) {
+            searchScreen.refresh();
+        }
     }
 
     private android.view.View footer() {
@@ -444,7 +476,7 @@ public class MainActivity extends android.app.Activity {
     private java.lang.String myVersion() {
         try {
             android.content.pm.PackageInfo packageInfo = getPackageManager().getPackageInfo(getPackageName(), 0);
-            return packageInfo.versionName + " (" + packageInfo.versionCode + ")";
+            return packageInfo.versionName;
         } catch (java.lang.Throwable unused) {
             return "";
         }
