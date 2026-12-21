@@ -90,7 +90,16 @@ b, root = sys.argv[1], sys.argv[2]
 z = zipfile.ZipFile(os.path.join(b, 'base.apk'))
 o = zipfile.ZipFile(os.path.join(b, 'unsigned.apk'), 'w', zipfile.ZIP_DEFLATED)
 for i in z.infolist():
-    o.writestr(i.filename, z.read(i.filename))
+    data = z.read(i.filename)
+    if i.filename == 'resources.arsc':
+        # Android 11+ (targetSdk >= 30) refuses to install an APK whose
+        # resources.arsc is deflated: the phone only says "App not installed".
+        info = zipfile.ZipInfo(i.filename, date_time=(1980, 1, 1, 0, 0, 0))
+        info.compress_type = zipfile.ZIP_STORED
+        info.external_attr = 0o644 << 16
+        o.writestr(info, data)
+    else:
+        o.writestr(i.filename, data)
 for f in sorted(os.listdir(os.path.join(b, 'dex'))):
     if f.endswith('.dex'):
         o.write(os.path.join(b, 'dex', f), f)
@@ -102,8 +111,19 @@ for r, _, files in os.walk(assets):
 o.close()
 PY
 
+# 6b. install-safety gate: a deflated resources.arsc makes every install fail
+python3 - "$BUILD/unsigned.apk" <<'PY3'
+import sys, zipfile
+z = zipfile.ZipFile(sys.argv[1])
+i = z.getinfo('resources.arsc')
+if i.compress_type != zipfile.ZIP_STORED:
+    print('BUILD STOPPED: resources.arsc is compressed; Android 11+ will refuse to install', file=sys.stderr)
+    raise SystemExit(1)
+print('resources.arsc: stored uncompressed OK')
+PY3
+
 # 7. align + sign with the project key (same key = in-app updates keep working)
-"$BT/zipalign" -f 4 "$BUILD/unsigned.apk" "$BUILD/aligned.apk"
+"$BT/zipalign" -p -f 4 "$BUILD/unsigned.apk" "$BUILD/aligned.apk"
 # passwords go in by file: so they never appear on a command line or in a transcript
 # separate files: apksigner reads one password line per file
 KPASS="${KEYSTORE_KEY_PASS_FILE:-$KSPASS}"

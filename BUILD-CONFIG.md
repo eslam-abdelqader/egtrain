@@ -1,0 +1,104 @@
+# BUILD-CONFIG — القيم الثابتة اللي لازم أي بناء يلتزم بيها
+
+أي بناء بيطلع منه أبك للمستخدم لازم يطابق القيم دي. الفحص الآلي في `app-84/build.sh` بيمنع البناء لو أي واحدة اتكسرت.
+
+## الأداة والـSDK
+
+| البند | القيمة |
+|---|---|
+| JDK | 17 (`toolchain/jdk-17.0.21.1+2`) |
+| build-tools | `android-14` (aapt2, d8, apksigner, zipalign) |
+| android.jar | platform-34 |
+| compileSdkVersion | 34 |
+| minSdkVersion | 21 |
+| targetSdkVersion | 34 |
+| package | `eg.train` |
+
+## التغليف (نقطة الفشل اللي حصلت فعلاً)
+
+- `resources.arsc` **لازم يكون Stored (غير مضغوط)**. أندرويد 11+ بيرفض تثبيت أي أبك فيه `resources.arsc` مضغوط، والرسالة على الجهاز «App not installed» من غير أي تفصيل.
+- `AndroidManifest.xml` يفضل مضغوط عادي (زي الأصلي).
+- `zipalign -p -f 4` **قبل** `apksigner`، والترتيب مهم: التوقيع بعد المحاذاة.
+- التوقيع بالمفتاح الأصلي (alias `egt`)، والشهادة `CN=EG.Train`، بصمة SHA-256:
+  `8A:0D:A2:AB:FF:A7:F8:DD:C9:B9:2A:C5:22:C3:56:66:9A:F4:DE:95:9E:C2:B9:6C:17:07:E7:F6:86:E0:B7:A1`
+- تغيير المفتاح = كل مستخدم حالي مش هيقدر يحدّث. ممنوع.
+
+## بوابات إجبارية في `build.sh`
+
+1. `Method not decompiled` موجود في `src/` → البناء يقف.
+2. `resources.arsc` مضغوط في الأبك الناتج → البناء يقف.
+3. الاختبارات (`tests/run-tests.sh`) لازم تعدّي الأول.
+
+## المرجع الذهبي: الأبك الأصلي ١.٩.٧
+
+| البند | القيمة |
+|---|---|
+| الملف | release `v1.9.7` — `EG.Train-1.9.7.apk` (متحفظ للأبد، ميتحذفش) |
+| الحجم | 829,748 بايت |
+| sha256 | `ae937358e6dc008041ae3b6fa606b4082998fcdf0235e481478c24c5c6244b1a` |
+| versionCode / versionName | 92 / 1.9.7 |
+| targetSdk / minSdk | 34 / 21 |
+| الشهادة SHA-256 | `8a0da2abffa7f8ddc9b92ac522c356669af4de959ec2b96c1707e7f686e0b7a1` |
+
+## مكتبات Firebase (FCM_LIB)
+
+البناء بياخد نسخة واحدة بس من كل مكتبة؛ وجود نسختين من نفس المكتبة بيوقف R8 (تعارض كلاسات). القائمة اللي اتبنى بيها ١.٩.١٠:
+
+```
+activity-1.0.0.aar
+annotation-1.5.0.jar
+annotations-13.0.jar
+collection-1.1.0.jar
+concurrent-futures-1.1.0.jar
+core-1.2.0.aar
+documentfile-1.0.0.aar
+error_prone_annotations-2.26.0.jar
+firebase-annotations-16.2.0.jar
+firebase-common-21.0.0.aar
+firebase-common-ktx-21.0.0.aar
+firebase-components-18.0.0.aar
+firebase-datatransport-18.2.0.aar
+firebase-encoders-17.0.0.jar
+firebase-encoders-json-18.0.0.aar
+firebase-encoders-proto-16.0.0.jar
+firebase-iid-interop-17.1.0.aar
+firebase-installations-17.2.0.aar
+firebase-installations-interop-17.1.1.aar
+firebase-measurement-connector-19.0.0.aar
+firebase-messaging-24.0.0.aar
+fragment-1.1.0.aar
+javax.inject-1.jar
+kotlin-stdlib-1.8.22.jar
+kotlin-stdlib-common-1.8.22.jar
+kotlin-stdlib-jdk7-1.8.22.jar
+kotlin-stdlib-jdk8-1.8.22.jar
+kotlinx-coroutines-core-jvm-1.6.4.jar
+kotlinx-coroutines-play-services-1.6.4.jar
+legacy-support-core-utils-1.0.0.aar
+lifecycle-runtime-2.0.0.aar
+lifecycle-viewmodel-2.0.0.aar
+listenablefuture-1.0.jar
+loader-1.0.0.aar
+localbroadcastmanager-1.0.0.aar
+play-services-base-18.0.1.aar
+play-services-basement-18.3.0.aar
+play-services-cloud-messaging-17.2.0.aar
+play-services-stats-17.0.2.aar
+play-services-tasks-18.1.0.aar
+print-1.0.0.aar
+transport-api-3.1.0.aar
+transport-backend-cct-3.1.9.aar
+transport-runtime-3.1.9.aar
+versionedparcelable-1.1.0.aar
+viewpager-1.0.0.aar
+```
+
+## أمر البناء
+
+```bash
+cd app-84
+JDK=/path/to/jdk-17 ANDROID_BUILD_TOOLS=/path/to/build-tools ANDROID_JAR=/path/to/android-34/android.jar \
+FCM_LIB=/path/to/firebase-jars KEYSTORE=/path/to/ks.jks KEYSTORE_PASS_FILE=/path/to/ks.pass \
+KEYSTORE_KEY_PASS_FILE=/path/to/key.pass ./build.sh 95 1.9.10 out/EG.Train-1.9.10.apk r8
+```
+آخر وسيط `r8` مطلوب للنسخة اللي تتنشر (تصغير + تشويش). من غيره الحجم بيطلع ~٢.٤ م.ب.

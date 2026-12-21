@@ -34,14 +34,14 @@ ANDROID_BUILD_TOOLS=/path/to/build-tools \
 ANDROID_JAR=/path/to/android-34/android.jar \
 FCM_LIB=/path/to/firebase-jars \
 KEYSTORE=../private/ks.jks KEYSTORE_PASS_FILE=../private/ks.pass \
-./build.sh 94 1.9.9
+./build.sh 95 1.9.10
 ```
 الاختبارات بتشتغل أول حاجة؛ لو فشلت البناء بيقف.
 
 ## الحجم (R8)
 `build.sh` بيبني بـ`d8` من غير تصغير، فالحجم بيطلع ~٢.٤ م.ب. للنسخة اللي تتنشر استخدم الوضع الرابع:
 ```bash
-./build.sh 94 1.9.9 out.apk r8
+./build.sh 95 1.9.10 out.apk r8
 ```
 ده بيشغّل R8 بـ`fcm/r8.pro` (اللي بيضم قواعد الـAARs من `fcm/aar-rules.pro`) ويطلع APK ~٥١٤ ك.ب.
 اتأكدت إن كل مكوّنات المانيفست (MainActivity, WidgetSmall/Medium/Large, WidgetConfig, TripService,
