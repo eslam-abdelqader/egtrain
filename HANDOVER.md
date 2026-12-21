@@ -158,10 +158,14 @@ Accessibility، وبرضو اتقفل — والمرجعي ١.٩.٧ نفسه ك�
 - Firebase: مشروع `eg-train` (FCM للإشعارات + Measurement Protocol للإحصاء).
 - GoatCounter: `https://egtrain.goatcounter.com/count` بمسارات `/open/<version>-a<sdk>`،
   `/install`، `/model/…`، `/search/…`، `/session/…`، `/gov/…`.
-- التحديث: `UpdateCheck` بيقرأ `version.json` → `ApkInstall` بينزّل الـAPK بـ`DownloadManager`
-  في التنزيلات العامة → بيتحقق من `sha256` على الملف اللي نزل (ولو مش مطابق بيتمسح) →
-  بانر «التحديث نزل في التنزيلات — دوس عليه» + زر بيفتح التنزيلات.
-  **التحديث بيتطلب من جوه التطبيق، ومفيش متصفح ومفيش لينك خارجي، والتطبيق مش بيثبّت نفسه.**
+- التحديث على `main` (١.٩.١٤ المنشورة): `UpdateCheck` → `ApkInstall` بينزّل بـ`DownloadManager`
+  في التنزيلات العامة → تحقق `sha256` → بانر «التحديث نزل في التنزيلات — دوس عليه».
+- التحديث على الفرع `wip/1.9.15-install-screen` (البديل، مش مبني ومش منشور): نفس القراءة
+  والتحقق، بس التنزيل في الكاش وبعده **شاشة التثبيت بتاعة أندرويد** تتفتح بـ`ACTION_VIEW` على
+  `content://eg.train.apk/…` + `application/vnd.android.package-archive`، والمستخدم بيدوس
+  «تثبيت». مفيش `ACTION_INSTALL_PACKAGE`. **`REQUEST_INSTALL_PACKAGES` رجعت لأن أندرويد
+  بيرفض الطلب من غيرها (AOSP `InstallStart`، targetSdk ≥ 26).**
+  **النسختين: التحديث من جوه التطبيق، مفيش متصفح ومفيش لينك خارجي.**
 - البيانات: `data-version.json` (الـrev) و`data.json` (الرحلات والخطوط)، و`assets/lines.json`
   بيتولّد وقت البناء من `data.json`.
 

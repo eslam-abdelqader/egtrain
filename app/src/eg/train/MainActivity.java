@@ -83,7 +83,6 @@ public class MainActivity extends Activity {
     private boolean lightMode;
     private static final int ACT_NONE = 0;
     private static final int ACT_DOWNLOAD = 1;
-    private static final int ACT_DOWNLOADS = 2;
 
     private boolean downloading;
     private int bannerAction;
@@ -612,8 +611,6 @@ public class MainActivity extends Activity {
     private void onBannerAction() {
         if (bannerAction == ACT_DOWNLOAD) {
             startDownload();
-        } else if (bannerAction == ACT_DOWNLOADS) {
-            ApkInstall.openDownloads(this);
         } else {
             hideBannerSoon(0);
         }
@@ -735,7 +732,7 @@ public class MainActivity extends Activity {
                 downloading = false;
                 setBannerProgress(-1);
                 if (ok) {
-                    showUpdateReady();
+                    installUpdate();
                 } else {
                     bannerAction = ACT_DOWNLOAD;
                     showBanner(downloadFailed(reason), "جرّب تاني", true, false);
@@ -749,21 +746,20 @@ public class MainActivity extends Activity {
         if (reason.equals("sha") || reason.equals("size")) {
             return "الملف اللي نزل مش مطابق للأصل، فمسحته. جرّب تاني.";
         }
-        if (reason.equals("exists")) {
-            return "الملف موجود في التنزيلات بالفعل. دوس عليه من هناك.";
-        }
         if (reason.startsWith("http")) return "سيرفر التحميل رد بخطأ. جرّب تاني بعد شوية.";
         return "التحميل فشل. اتأكد من النت وجرّب تاني.";
     }
 
-    /**
-     * The update is sitting in Downloads. This app does not start an installer any more: the
-     * phone's file manager does, which is the same path a browser download takes.
-     */
-    private void showUpdateReady() {
-        bannerAction = ACT_DOWNLOADS;
-        showBanner("التحديث نزل في التنزيلات — دوس عليه", "افتح التنزيلات", false, true);
-        hideBannerSoon(20000);
+    /** Opens the phone's install screen on the downloaded file; the user taps Install. */
+    private void installUpdate() {
+        bannerAction = ACT_NONE;
+        if (ApkInstall.install(this)) {
+            showBanner("كمّل التركيب من الشاشة اللي فتحت.", null, false, true);
+            hideBannerSoon(8000);
+        } else {
+            showBanner("مش قادر أفتح شاشة التثبيت. جرّب تاني.", "جرّب تاني", true, false);
+            bannerAction = ACT_DOWNLOAD;
+        }
     }
 
     private String myVersion() {
