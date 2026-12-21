@@ -1,0 +1,157 @@
+# HANDOVER — كل اللي محتاجه أي حد (أو إنت بعد شهر) يبني EG.Train من الصفر
+
+الملف ده مكتوب من شغل حقيقي اتعمل على التطبيق، ومش نظريات: كل رقم فيه اتقاس، وكل بوابة
+اتكسرت قبل كده واتصلحت. اقراه قبل أول بناء.
+
+---
+
+## ١) البناء
+
+`app-84/build.sh` هو كل حاجة — مفيش Gradle في المشروع عن قصد.
+
+```bash
+cd app-84
+JDK=/path/to/jdk-17 \
+ANDROID_BUILD_TOOLS=/path/to/build-tools \
+ANDROID_JAR=/path/to/android-34/android.jar \
+FCM_LIB=/path/to/firebase-jars \
+KEYSTORE=/path/to/ks.jks KEYSTORE_PASS_FILE=/path/to/ks.pass \
+KEYSTORE_KEY_PASS_FILE=/path/to/key.pass \
+PG_CONF=$PWD/fcm/r8-match.pro \
+./build.sh <versionCode> <versionName> out/EG.Train-<versionName>.apk r8
+```
+
+الخطوات بالترتيب (والترتيب نفسه جزء من الصحة):
+
+1. **بوابة الـstubs**: لو فيه `Method not decompiled` في `src/` البناء بيقف.
+2. **الاختبارات**: `tests/run-tests.sh` لازم تعدّي قبل أي حاجة.
+3. **الموارد**: `aapt2 compile` ثم `aapt2 link` بـ`--min-sdk-version 21 --target-sdk-version 34`.
+4. **الكومبايل**: `javac -source 8 -target 8` على `src/` + الكود المولّد.
+5. **الـdex**: `r8` (أو `d8` لو مش عايز تصغير). البروفايل بيتحدد بـ`PG_CONF`.
+6. **الـassets**: `assets/lines.json` بيتولّد وقت البناء من `data.json` (مش متحوّش في الريبو).
+7. **التغليف**: `base.apk` + `classes.dex` + `assets` في zip — **و`resources.arsc` لازم يتكتب `ZIP_STORED`**.
+8. **بوابة arsc**: لو `resources.arsc` مضغوط البناء بيقف.
+9. **`zipalign -p -f 4` قبل `apksigner`** — التوقيع بعد المحاذاة، مش قبلها.
+10. **`apksigner sign`** بالمفتاح الأصلي (alias `egt`)، والباسوردات بتتمرر بـ`file:` مش على سطر الأوامر.
+11. **بوابة المقارنة** (`scripts/verify-apk.sh`) — البوابة الخامسة، تحت.
+
+### بروفايلات التصغير
+| البروفايل | الملف | الناتج |
+|---|---|---|
+| مشدّد | `app-84/fcm/r8.pro` | 878 كلاس · `com/google` 169 · 522 KB |
+| مطابق للمرجعي | `app-84/fcm/r8-match.pro` | 2,257 كلاس · `com/google` 1,361 · 809 KB |
+
+البروفايل المطابق هو المطلوب للنسخة اللي تتنشر: بيحافظ على مكتبات Google/Firebase كاملة
+زي ما المرجعي ١.٩.٧ سايبها، فالكود يبقى قريب من اللي المستخدمين شغالين عليه.
+
+---
+
+## ٢) البوابات
+
+`scripts/verify-apk.sh <new.apk> reference/EG.Train-1.9.7.apk` بيشتغل تلقائيًا في آخر
+`build.sh`، ويوقف البناء لو أي واحدة اتكسرت:
+
+- `resources.arsc` مش `Stored`
+- `zipalign -c 4` فشل
+- الشهادة ≠ `8a0da2ab…e0b7a1`
+- الصلاحيات مختلفة عن المرجعي (في الاتجاهين)
+- `minSdk ≠ 21` أو `targetSdk ≠ 34`
+- إشارات Accessibility APIs > ٥ (المرجعي ٣ — البناء غير المصغّر طلع ١٨٢)
+- أي كلاس مطلوب ناقص من الـdex (المكوّنات الـ٩ + كلاسات Firebase، تحت)
+
+`reference/EG.Train-1.9.7.apk` هو المرجع الذهبي — موجود في الريبو وفي release `v1.9.7`،
+و**ممنوع يتمسح**. القيم المرجعية كلها مسجّلة في `BUILD-CONFIG.md`.
+
+---
+
+## ٣) التوقيع
+
+- المفتاح: `signing/egtrain-signing.tar.gz.enc` (AES-256-CBC · PBKDF2-SHA256 · 600,000 دورة · salt عشوائي).
+  جواه `ks.jks` + `ks.pass` + `key.pass`.
+- **كلمة السر مش في الريبو**: محفوظة في خزنة إنستنكت باسم `EG.Train signing key backup`.
+  سحبها للأجنت: `tools vault write-file --key password --name "EG.Train signing key backup" --return-channel app_chat`.
+- بصمة الشهادة: `8A:0D:A2:AB:FF:A7:F8:DD:C9:B9:2A:C5:22:C3:56:66:9A:F4:DE:95:9E:C2:B9:6C:17:07:E7:F6:86:E0:B7:A1`
+  (`CN=EG.Train`، صلاحية لحد ٢٠٥٤).
+- **قاعدة مطلقة:** الـkeystore أو باسورداته أو كلمة سر التشفير ما يظهروش في أي ملف غير مشفّر،
+  ولا في commit، ولا في أي رسالة. تغيير المفتاح = كل نسخة متثبتة تفقد القدرة على التحديث.
+- الاسترجاع:
+  ```bash
+  openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 -in signing/egtrain-signing.tar.gz.enc -out signing.tar.gz
+  tar xzf signing.tar.gz   # ks.jks  ks.pass  key.pass
+  ```
+
+---
+
+## ٤) النشر
+
+- التطبيق بيقرأ `https://raw.githubusercontent.com/eslam-abdelqader/egtrain/refs/heads/main/version.json`
+  (وبيزوّد `?t=<ms>` كل مرة، ومش بيحفظ نسخة محلية). الصيغة:
+  ```json
+  {"versionCode":97,"versionName":"1.9.12","url":"https://github.com/.../releases/download/vX/EG.Train-X.apk","sha256":"..."}
+  ```
+- المقارنة **رقمية على `versionCode`** (`MainActivity.checkUpdate`)، مش على `versionName`.
+- release كل نسخة: أصلين — `EG.Train-<version>.apk` و`EG.Train-latest.apk` (نفس الملف).
+- **آخر نسخة بس تفضل على GitHub** (قاعدة إسلام)، والاستثناء الوحيد `v1.9.7` المرجعي،
+  ومعاه release الـ`data` (بتاع ملف المواعيد، التطبيق مش بيقراه).
+- **الرجوع (rollback)**: رجّع `version.json` للنسخة القديمة **وامسح الـrelease** كمان —
+  لأن `raw.githubusercontent` بيفضل يخدم النسخة القديمة دقايق بعد التعديل (كاش CDN)،
+  فمسح الـrelease هو اللي يقفل التنزيل فورًا. اتأكد بعدها إن لينك النسخة الملغية بيرجّع 404.
+- **بعد كل نشر**: نزّل الـAPK من اللينك اللي جوّه `version.json` نفسه، وقارن الحجم والـsha256.
+
+---
+
+## ٥) دروس مدفوعة التمن (٣ أعطال حقيقية)
+
+**١. `resources.arsc` مضغوط → «App not installed».**
+البناء كان بيعيد تغليف الـAPK بـ`ZIP_DEFLATED`، فـ`resources.arsc` بقى مضغوط. أندرويد ١١+
+(targetSdk ≥ ٣٠) بيرفض تثبيت أي أبك كده، والرسالة على الجهاز «App not installed» من غير تفصيل.
+اتكشف بمقارنة `unzip -v` بين الأبك البايع والأبك الأصلي (`Stored` مقابل `Defl:N`).
+العلاج: `ZIP_STORED` + بوابة توقف البناء.
+
+**٢. ميثودز `Method not decompiled` في نسخة منشورة.**
+إعادة بناء من كود مفكوك سابت ٣ ميثودز stub (بترجع قيم فاضية). الأبك بيتثبت ويفتح، وبعدها
+بيقع أو بيسلك غلط. اتكشف بـ`strings` على الـdex. العلاج: بوابة تمنع أي بناء فيه الـstub.
+
+**٣. Play Protect: «Harmful app blocked» على بناء غير مصغّر.**
+نفس الصلاحيات ونفس المفتاح ونفس المانيفست (اتقارن سطر بسطر: ١٤٤ سطر × ١٤٤ سطر)، لكن
+البناء غير المصغّر كان فيه 5,211 كلاس و**182 إشارة Accessibility** (من مكتبات androidx)
+مقابل 2,369 كلاس و٣ إشارات في الأصلي. التصنيف PHA بيرجع للكود/السطح، مش للصلاحيات.
+العلاج: تصغير بمستوى المرجعي (بروفايل `r8-match.pro`) + بوابة ترفض أي أبك فيه إشارات
+Accessibility > ٥.
+
+**الدرس الجامع:** أي اختلاف عن المرجعي ١.٩.٧ لازم يبقى **مقيس ومقصود**، مش نتيجة أداة
+بتعمل حاجة من غير ما نطلبها.
+
+---
+
+## ٦) السلوك المطلوب (تطابق مع المرجعي)
+
+**المكوّنات (لازم تتواجد بالاسم في الـdex):**
+`eg.train.MainActivity` · `eg.train.ApkProvider` · `eg.train.UpdateJob` · `eg.train.TripService`
+· `eg.train.Fcm` · `eg.train.WidgetConfig` · `eg.train.WidgetSmall` · `eg.train.WidgetMedium`
+· `eg.train.WidgetLarge` — ومعاهم `com.google.firebase.components.ComponentDiscoveryService`
+· `com.google.firebase.provider.FirebaseInitProvider` · `com.google.firebase.messaging.FirebaseMessagingService`
+· `com.google.firebase.iid.FirebaseInstanceIdReceiver`.
+
+**الصلاحيات (١١ بالظبط، وزيادة واحدة = بوابة تفشل):**
+`INTERNET` · `ACCESS_NETWORK_STATE` · `POST_NOTIFICATIONS` · `RECEIVE_BOOT_COMPLETED`
+· `ACCESS_FINE_LOCATION` · `ACCESS_COARSE_LOCATION` · `FOREGROUND_SERVICE`
+· `FOREGROUND_SERVICE_LOCATION` · `WAKE_LOCK` · `VIBRATE` · `REQUEST_INSTALL_PACKAGES`.
+
+**إعدادات ثابتة:**
+- `package eg.train` · `minSdk 21` · `targetSdk 34` · `compileSdk 34`.
+- `android:debuggable` و`testOnly` و`sharedUserId`: **مش موجودين**.
+- provider الـAPK: authority `eg.train.apk` مع `grantUriPermissions`.
+- Firebase: مشروع `eg-train` (FCM للإشعارات + Measurement Protocol للإحصاء).
+- GoatCounter: `https://egtrain.goatcounter.com/count` بمسارات `/open/<version>-a<sdk>`،
+  `/install`، `/model/…`، `/search/…`، `/session/…`، `/gov/…`.
+- التحديث: `Updater` بيقرأ `version.json` → بينزّل الـAPK → بيتحقق من `sha256` → بيثبّت
+  من `ApkProvider` (FileProvider). **التحديث من جوه التطبيق، مفيش لينكات تثبيت يدوية.**
+- البيانات: `data-version.json` (الـrev) و`data.json` (الرحلات والخطوط)، و`assets/lines.json`
+  بيتولّد وقت البناء من `data.json`.
+
+**قواعد إسلام اللي لازم تتحترم في أي كود جديد:**
+- مفيش أي سطر مصدر/إخلاء مسؤولية/«الموقع الرسمي» داخل واجهة التطبيق.
+- التحديث بيوصل من جوه التطبيق، مش برابط يتثبت يدوي.
+- التطبيق ما يطلعش «ضار» عند Play Protect.
+- نسخة واحدة بس على GitHub (غير المرجعي).
