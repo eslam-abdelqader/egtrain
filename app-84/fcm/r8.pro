@@ -34,6 +34,14 @@
 -keep class com.google.firebase.iid.FirebaseInstanceIdReceiver { *; }
 -dontwarn com.google.firebase.**
 
+
+# Android instantiates these from AndroidManifest.xml / Firebase discovery by
+# name; R8 never sees the manifest, so keep them explicitly. Without this the
+# shipped APK lost ComponentDiscoveryService and FirebaseInitProvider.
+-keep class com.google.firebase.components.ComponentDiscoveryService { *; }
+-keep class com.google.firebase.provider.FirebaseInitProvider { *; }
+-keep class com.google.firebase.components.** { *; }
+
 # ---- keep the library rules the AARs ship with ----
 -include aar-rules.pro
 

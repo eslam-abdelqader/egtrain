@@ -101,4 +101,11 @@ JDK=/path/to/jdk-17 ANDROID_BUILD_TOOLS=/path/to/build-tools ANDROID_JAR=/path/t
 FCM_LIB=/path/to/firebase-jars KEYSTORE=/path/to/ks.jks KEYSTORE_PASS_FILE=/path/to/ks.pass \
 KEYSTORE_KEY_PASS_FILE=/path/to/key.pass ./build.sh 95 1.9.10 out/EG.Train-1.9.10.apk r8
 ```
-آخر وسيط `r8` مطلوب للنسخة اللي تتنشر (تصغير + تشويش). من غيره الحجم بيطلع ~٢.٤ م.ب.
+آخر وسيط `r8` بيصغّر (518 KB). **النسخة المنشورة ١.٩.١٠ اتبنت من غير تصغير (d8, 2.39 MB) عن قصد**:
+بناء R8 كان بيشيل كلاسات Firebase اللي المانيفست بينده عليها بالاسم. اتصلحت قواعد الـkeep في
+`app-84/fcm/r8.pro` (ComponentDiscoveryService / FirebaseInitProvider) بس التصغير ميتفعّلش
+للنسخة المنشورة غير بعد ما يثبت إنه شغال على جهاز.
+
+## نسخة المفتاح المشفّرة
+`signing/egtrain-signing.tar.gz.enc` = keystore + الباسوردات، AES-256. كلمة السر **مش في الريبو**.
+طريقة الاسترجاع في `signing/README.md`.
