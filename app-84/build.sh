@@ -58,7 +58,23 @@ else
   "$BT/d8" --min-api 21 --lib "$AJAR" --output "$BUILD/dex" $(find "$BUILD/cls" -name '*.class') "${LIB_ARR[@]}"
 fi
 
-# 5. package: base.apk + classes.dex + assets
+# 5. assets: the bundled timetable is generated from the data file, never committed.
+#    Store.load() reads assets/lines.json as the offline baseline and then keeps
+#    whichever of (embedded, downloaded) has the higher rev, so a stale embedded
+#    copy would leave a fresh install on old data until its first sync.
+DATA_FILE="${DATA_FILE:-$ROOT/../data.json}"
+[ -f "$DATA_FILE" ] || { echo "missing data file: $DATA_FILE" >&2; exit 1; }
+rm -rf "$BUILD/assets"; mkdir -p "$BUILD/assets"
+cp -r "$ROOT/assets/." "$BUILD/assets/"
+python3 - "$DATA_FILE" "$BUILD/assets/lines.json" <<'PY2'
+import json, sys
+d = json.load(open(sys.argv[1], encoding='utf-8'))
+json.dump({'rev': d['rev'], 'runs': d['runs'], 'lines': d['lines']},
+          open(sys.argv[2], 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))
+print('bundled timetable: rev', d['rev'], len(d['runs']), 'runs')
+PY2
+
+# 6. package: base.apk + classes.dex + assets
 python3 - "$BUILD" "$ROOT" <<'PY'
 import sys, zipfile, os
 b, root = sys.argv[1], sys.argv[2]
@@ -69,7 +85,7 @@ for i in z.infolist():
 for f in sorted(os.listdir(os.path.join(b, 'dex'))):
     if f.endswith('.dex'):
         o.write(os.path.join(b, 'dex', f), f)
-assets = os.path.join(root, 'assets')
+assets = os.path.join(b, 'assets')
 for r, _, files in os.walk(assets):
     for f in files:
         p = os.path.join(r, f)
@@ -77,7 +93,7 @@ for r, _, files in os.walk(assets):
 o.close()
 PY
 
-# 6. align + sign with the project key (same key = in-app updates keep working)
+# 7. align + sign with the project key (same key = in-app updates keep working)
 "$BT/zipalign" -f 4 "$BUILD/unsigned.apk" "$BUILD/aligned.apk"
 # passwords go in by file: so they never appear on a command line or in a transcript
 # separate files: apksigner reads one password line per file
