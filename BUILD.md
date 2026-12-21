@@ -38,6 +38,16 @@ KEYSTORE=../private/ks.jks KEYSTORE_PASS_FILE=../private/ks.pass \
 ```
 الاختبارات بتشتغل أول حاجة؛ لو فشلت البناء بيقف.
 
+## الحجم (R8)
+`build.sh` بيبني بـ`d8` من غير تصغير، فالحجم بيطلع ~٢.٤ م.ب. للنسخة اللي تتنشر استخدم الوضع الرابع:
+```bash
+./build.sh 94 1.9.9 out.apk r8
+```
+ده بيشغّل R8 بـ`fcm/r8.pro` (اللي بيضم قواعد الـAARs من `fcm/aar-rules.pro`) ويطلع APK ~٥١٤ ك.ب.
+اتأكدت إن كل مكوّنات المانيفست (MainActivity, WidgetSmall/Medium/Large, WidgetConfig, TripService,
+UpdateJob, ApkProvider, Fcm) بتفضل موجودة بالاسم بعد التصغير، بس **لازم يتجرب على جهاز قبل النشر**
+لأن التصغير بيشيل أي حاجة بتتحمّل بالاسم من غير `-keep`.
+
 ## بيانات التحديث
 `data/data.json` (rev 67) فيه إصلاح P2 (شال مدخل خط بيشاور على رحلة مش موجودة).
 لنشره: ارفعه كـrelease باسم `data` وحدّث `data-version.json` (rev + sha + bytes) في المستودع.

@@ -47,8 +47,16 @@ LIBJARS="$(IFS=:; echo "${LIB_ARR[*]}")"
   -bootclasspath "$AJAR" -cp "$AJAR$LIBJARS" -d "$BUILD/cls" \
   $(find "$ROOT/src" "$BUILD/gen" -name '*.java')
 
-# 4. dex (d8 for a test build; R8 with the release proguard file for a shippable one)
-"$BT/d8" --min-api 21 --lib "$AJAR" --output "$BUILD/dex" $(find "$BUILD/cls" -name '*.class') "${LIB_ARR[@]}"
+# 4. dex. "r8" as the 4th argument shrinks and obfuscates with fcm/r8.pro,
+#    which is what a shipped build wants; d8 alone leaves ~2.4 MB.
+if [ "${4:-}" = "r8" ]; then
+  echo "--- dex with R8 ---"
+  "$JDK/bin/java" -Xmx2g -cp "$BT/lib/d8.jar" com.android.tools.r8.R8 --release --min-api 21 \
+    --lib "$AJAR" --pg-conf "$ROOT/fcm/r8.pro" --output "$BUILD/dex" \
+    $(find "$BUILD/cls" -name '*.class') "${LIB_ARR[@]}"
+else
+  "$BT/d8" --min-api 21 --lib "$AJAR" --output "$BUILD/dex" $(find "$BUILD/cls" -name '*.class') "${LIB_ARR[@]}"
+fi
 
 # 5. package: base.apk + classes.dex + assets
 python3 - "$BUILD" "$ROOT" <<'PY'
