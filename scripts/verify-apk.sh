@@ -75,9 +75,17 @@ if new_acc > 5:
     raise SystemExit(1)
 PY
 
-# 7. the update path must be the system download manager, and never an installer
-if ! grep -aq "Landroid/app/DownloadManager;" "$TMP/new.dex"; then
-  fail "dex does not reference the system DownloadManager; the update download path is missing"
+# 7. the update path: the app fetches the APK itself into its own cache, so nothing is
+# written to the Downloads folder, and it never installs anything itself
+if grep -aq "Landroid/app/DownloadManager;" "$TMP/new.dex"; then
+  fail "dex uses the system DownloadManager; the update would be written to the Downloads folder"
+fi
+# R8 renames the downloader class, so key on its own user-agent literal instead
+if ! grep -aq "EG.Train (Android)" "$TMP/new.dex"; then
+  fail "dex has no in-app APK downloader; the update download path is missing"
+fi
+if ! grep -aq "Leg/train/ApkProvider;" "$TMP/new.dex"; then
+  fail "dex has no ApkProvider; the verified APK cannot be handed to the installer"
 fi
 if ! grep -aq "android.intent.action.VIEW" "$TMP/new.dex"; then
   fail "dex has no ACTION_VIEW; the update cannot open the install screen"

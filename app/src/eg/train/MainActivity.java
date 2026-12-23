@@ -84,7 +84,6 @@ public class MainActivity extends Activity {
     private boolean lightMode;
     private static final int ACT_NONE = 0;
     private static final int ACT_DOWNLOAD = 1;
-    private static final int ACT_DOWNLOADS = 2;
 
     private boolean downloading;
     private int bannerAction;
@@ -613,8 +612,6 @@ public class MainActivity extends Activity {
     private void onBannerAction() {
         if (bannerAction == ACT_DOWNLOAD) {
             startDownload();
-        } else if (bannerAction == ACT_DOWNLOADS) {
-            ApkInstall.openDownloads(this);
         } else {
             hideBannerSoon(0);
         }
@@ -750,21 +747,14 @@ public class MainActivity extends Activity {
         if (reason.equals("sha") || reason.equals("size")) {
             return "الملف اللي نزل مش مطابق للأصل، فمسحته. جرّب تاني.";
         }
-        if (reason.equals("exists")) {
-            return "الملف موجود في التنزيلات بالفعل. دوس عليه من هناك.";
-        }
         if (reason.startsWith("http")) return "سيرفر التحميل رد بخطأ. جرّب تاني بعد شوية.";
         return "التحميل فشل. اتأكد من النت وجرّب تاني.";
     }
 
     /**
-     * The update is sitting in Downloads. This app does not start an installer any more: the
-     * phone's file manager does, which is the same path a browser download takes.
-     */
-    /**
      * The update is ready: the notification says so, then the phone's install screen opens on
-     * the downloaded file. If the screen cannot be opened the file is still in Downloads, so
-     * the banner falls back to pointing at it.
+     * the file the app downloaded into its own cache. If the screen cannot be opened the
+     * notification still opens it on a tap, so the banner falls back to that.
      */
     private void showUpdateReady() {
         boolean posted = Notifs.postUpdateReady(this, NOTIF_UPDATE_READY, "EG.Train",
@@ -774,10 +764,10 @@ public class MainActivity extends Activity {
             showBanner("كمّل التركيب من الشاشة اللي فتحت.", null, false, true);
             hideBannerSoon(8000);
         } else {
-            bannerAction = ACT_DOWNLOADS;
+            bannerAction = ACT_NONE;
             showBanner(posted ? "التحديث جاهز — دوس على الإشعار"
-                            : "التحديث نزل في التنزيلات — دوس عليه",
-                    "افتح التنزيلات", false, true);
+                            : "التحديث نزل بس مش قادر أفتح شاشة التثبيت. جرّب تاني.",
+                    null, false, true);
             hideBannerSoon(20000);
         }
     }

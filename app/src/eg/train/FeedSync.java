@@ -69,7 +69,7 @@ final class FeedSync {
 
     private static void download(final Store store, final FeedSpec.Manifest manifest,
                                  final String manifestEtag, final Done done) {
-        Http.get(manifest.url, null, new Http.TaggedCallback() {
+        Http.get(bust(manifest.url), null, new Http.TaggedCallback() {
             @Override
             public void done(int code, final String body, String payloadEtag) {
                 if (code != 200 || body == null || body.length() == 0) {
@@ -107,6 +107,16 @@ final class FeedSync {
                 }).start();
             }
         });
+    }
+
+    /**
+     * Adds a timestamp to the payload URL. GitHub's release download served the previous
+     * data.json for a while after a new revision was uploaded unless the request carried a
+     * unique query, so every fetch asks for its own cache key.
+     */
+    private static String bust(String url) {
+        if (url == null || url.length() == 0) return url;
+        return url + (url.indexOf('?') >= 0 ? "&" : "?") + "t=" + System.currentTimeMillis();
     }
 
     private static void finish(final Done done, final int result, final int lines, final int changes) {

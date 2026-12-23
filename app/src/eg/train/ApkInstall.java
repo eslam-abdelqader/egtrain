@@ -1,44 +1,37 @@
 package eg.train;
 
-import android.app.DownloadManager;
 import android.content.Context;
 import android.content.Intent;
-import android.content.SharedPreferences;
-import android.database.Cursor;
-import android.net.Uri;
-import android.os.Environment;
 import android.os.Handler;
 import android.os.Looper;
-import android.os.ParcelFileDescriptor;
 
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
 import java.security.MessageDigest;
 import java.util.Locale;
 
 /**
- * Downloads the new APK into the phone's public Downloads folder and stops there.
- *
- * The transfer itself is done by the system DownloadManager: no storage permission, no
- * installer started by this app. The file lands exactly where a browser download would land,
- * the user taps it in Downloads, and the phone's own package installer does the rest. The
- * SHA-256 from version.json is checked against the finished file before the app says the
- * update is ready, and a file that does not match is removed.
+ * Downloads the new APK straight into the app's own cache. Nothing is written to the phone's
+ * Downloads folder and no browser is involved: the bytes come over HTTPS into
+ * {@link ApkProvider#file(Context)}, the SHA-256 from version.json is checked against the
+ * finished file, and only a matching file is handed to the phone's own package installer
+ * through {@link ApkProvider}. A file that does not match is deleted and never offered.
  */
 final class ApkInstall {
 
-    static final String PREFS = "egt_upd";
-    private static final String KEY_DOWNLOAD_ID = "dlid";
     private static final String MIME_APK = "application/vnd.android.package-archive";
-    private static final int POLL_MS = 600;
-    private static final int ERROR_FILE_ALREADY_EXISTS = 488;
+    private static final String USER_AGENT = "EG.Train (Android)";
+    private static final int CONNECT_MS = 15000;
+    private static final int READ_MS = 20000;
+    private static final long PROGRESS_EVERY_MS = 200L;
 
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
     private static boolean running;
-    private static String savedName = "";
 
     private ApkInstall() {
     }
@@ -53,129 +46,108 @@ final class ApkInstall {
         return running;
     }
 
-    /** File name as it appears in Downloads, e.g. {@code EG.Train-1.9.14.apk}. */
-    static String savedName() {
-        return savedName;
-    }
-
     static void download(final Context context, final String url, final String sha, final Callback callback) {
         if (running || url == null || url.length() == 0) return;
         running = true;
         final Context app = context.getApplicationContext();
-        final String name = "EG.Train-" + versionName(app) + ".apk";
         new Thread(new Runnable() {
             @Override
             public void run() {
-                long id = enqueue(app, url, name);
-                if (id == -1) id = enqueue(app, url, alternateName(name));
-                final long downloadId = id;
-                if (downloadId == -1) {
-                    finish(callback, false, "net");
-                    return;
+                String why;
+                try {
+                    why = fetch(app, url, sha, callback);
+                } catch (Throwable bad) {
+                    why = "net";
                 }
-                poll(app, downloadId, name, sha, callback);
+                finish(callback, why == null, why == null ? "" : why);
             }
         }).start();
     }
 
-    private static long enqueue(Context app, String url, String name) {
+    /** Streams the APK into the cache; null when it arrived and matched, otherwise the reason. */
+    private static String fetch(Context app, String url, String expected, Callback callback) {
+        File dir = ApkProvider.dir(app);
+        if (dir != null && !dir.exists() && !dir.mkdirs()) return "net";
+        File target = ApkProvider.file(app);
+        File part = new File(dir, ApkProvider.NAME + ".part");
+        HttpURLConnection connection = null;
+        InputStream in = null;
+        OutputStream out = null;
         try {
-            DownloadManager manager = (DownloadManager) app.getSystemService(Context.DOWNLOAD_SERVICE);
-            if (manager == null) return -1;
-            SharedPreferences prefs = app.getSharedPreferences(PREFS, 0);
-            long previous = prefs.getLong(KEY_DOWNLOAD_ID, -1);
-            if (previous != -1) {
+            if (part.exists() && !part.delete()) return "net";
+            connection = (HttpURLConnection) new URL(url).openConnection();
+            connection.setConnectTimeout(CONNECT_MS);
+            connection.setReadTimeout(READ_MS);
+            connection.setInstanceFollowRedirects(true);
+            connection.setUseCaches(false);
+            connection.setRequestProperty("User-Agent", USER_AGENT);
+            connection.setRequestProperty("Accept", "application/vnd.android.package-archive,*/*");
+            connection.setRequestProperty("Cache-Control", "no-store");
+            int code = connection.getResponseCode();
+            if (code != 200) return "http" + code;
+            long total = length(connection);
+            in = connection.getInputStream();
+            out = new FileOutputStream(part);
+            byte[] buffer = new byte[65536];
+            long done = 0;
+            long last = 0;
+            int n;
+            while ((n = in.read(buffer)) > 0) {
+                out.write(buffer, 0, n);
+                done += n;
+                long now = System.currentTimeMillis();
+                if (now - last >= PROGRESS_EVERY_MS) {
+                    last = now;
+                    callback.progress(total > 0 ? (int) ((done * 100) / total) : -1, done, total);
+                }
+            }
+            out.flush();
+            out.close();
+            out = null;
+            in.close();
+            in = null;
+            if (total > 0 && part.length() != total) return "size";
+            String why = checkSha(part, expected);
+            if (why != null) return why;
+            if (target.exists() && !target.delete()) return "net";
+            return part.renameTo(target) ? null : "net";
+        } catch (Throwable bad) {
+            return "net";
+        } finally {
+            if (out != null) {
                 try {
-                    manager.remove(previous);
+                    out.close();
                 } catch (Throwable ignored) {
                 }
             }
-            DownloadManager.Request request = new DownloadManager.Request(Uri.parse(url));
-            request.setTitle("EG.Train " + versionName(app));
-            request.setMimeType(MIME_APK);
-            request.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
-            request.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, name);
-            request.setAllowedOverMetered(true);
-            request.setAllowedOverRoaming(true);
-            long id = manager.enqueue(request);
-            prefs.edit().putLong(KEY_DOWNLOAD_ID, id).apply();
-            return id;
-        } catch (Throwable t) {
-            return -1;
+            if (in != null) {
+                try {
+                    in.close();
+                } catch (Throwable ignored) {
+                }
+            }
+            if (connection != null) connection.disconnect();
+            if (part.exists()) part.delete();
         }
     }
 
-    /** Second try when the first file name is already taken in Downloads. */
-    private static String alternateName(String name) {
-        if (name.endsWith(".apk")) return name.substring(0, name.length() - 4) + "-2.apk";
-        return name + "-2";
+    /** Content-Length as a long; -1 when the server does not say. */
+    private static long length(HttpURLConnection connection) {
+        try {
+            String header = connection.getHeaderField("Content-Length");
+            if (header == null || header.length() == 0) return -1L;
+            return Long.parseLong(header.trim());
+        } catch (Throwable ignored) {
+            return -1L;
+        }
     }
 
-    private static void poll(final Context app, final long id, final String name, final String sha,
-                             final Callback callback) {
-        MAIN.postDelayed(new Runnable() {
-            @Override
-            public void run() {
-                DownloadManager manager = (DownloadManager) app.getSystemService(Context.DOWNLOAD_SERVICE);
-                if (manager == null) {
-                    finish(callback, false, "net");
-                    return;
-                }
-                int status = -1;
-                int reason = 0;
-                long done = 0;
-                long total = -1;
-                Cursor cursor = null;
-                try {
-                    cursor = manager.query(new DownloadManager.Query().setFilterById(id));
-                    if (cursor != null && cursor.moveToFirst()) {
-                        status = cursor.getInt(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS));
-                        reason = cursor.getInt(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_REASON));
-                        done = cursor.getLong(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR));
-                        total = cursor.getLong(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_TOTAL_SIZE_BYTES));
-                    }
-                } catch (Throwable ignored) {
-                } finally {
-                    if (cursor != null) {
-                        try {
-                            cursor.close();
-                        } catch (Throwable ignored) {
-                        }
-                    }
-                }
-                if (status == DownloadManager.STATUS_SUCCESSFUL) {
-                    String why = checkSha(manager, id, sha);
-                    if (why == null && !copyToCache(manager, id, app)) why = "net";
-                    if (why == null) {
-                        savedName = name;
-                        finish(callback, true, "");
-                    } else {
-                        try {
-                            manager.remove(id);
-                        } catch (Throwable ignored) {
-                        }
-                        finish(callback, false, why);
-                    }
-                    return;
-                }
-                if (status == DownloadManager.STATUS_FAILED) {
-                    finish(callback, false, reason == ERROR_FILE_ALREADY_EXISTS ? "exists" : "net");
-                    return;
-                }
-                callback.progress(total > 0 ? (int) ((done * 100) / total) : -1, done, total);
-                MAIN.postDelayed(this, POLL_MS);
-            }
-        }, POLL_MS);
-    }
-
-    /** Null when the finished file matches version.json, otherwise the reason it does not. */
-    private static String checkSha(DownloadManager manager, long id, String expected) {
+    /** Null when the file matches version.json, otherwise the reason it does not. */
+    private static String checkSha(File file, String expected) {
         if (expected == null || expected.trim().length() == 0) return null;
         InputStream in = null;
         try {
-            ParcelFileDescriptor descriptor = manager.openDownloadedFile(id);
-            if (descriptor == null) return "net";
-            in = new FileInputStream(descriptor.getFileDescriptor());
+            in = new FileInputStream(file);
             MessageDigest digest = MessageDigest.getInstance("SHA-256");
             byte[] buffer = new byte[65536];
             int n;
@@ -205,73 +177,27 @@ final class ApkInstall {
         });
     }
 
-    /**
-     * Copies the verified download into the app's cache so the provider can hand it to the
-     * installer. The copy in Downloads stays where it is, as a file the user can always find.
-     */
-    private static boolean copyToCache(DownloadManager manager, long id, Context app) {
-        InputStream in = null;
-        OutputStream out = null;
-        try {
-            ParcelFileDescriptor descriptor = manager.openDownloadedFile(id);
-            if (descriptor == null) return false;
-            in = new FileInputStream(descriptor.getFileDescriptor());
-            File target = ApkProvider.file(app);
-            File dir = target.getParentFile();
-            if (dir != null && !dir.exists()) dir.mkdirs();
-            if (target.exists() && !target.delete()) return false;
-            out = new FileOutputStream(target);
-            byte[] buffer = new byte[65536];
-            int n;
-            while ((n = in.read(buffer)) > 0) out.write(buffer, 0, n);
-            out.flush();
-            return target.length() > 0;
-        } catch (Throwable t) {
-            return false;
-        } finally {
-            if (out != null) {
-                try {
-                    out.close();
-                } catch (Throwable ignored) {
-                }
-            }
-            if (in != null) {
-                try {
-                    in.close();
-                } catch (Throwable ignored) {
-                }
-            }
-        }
-    }
-
-    /** Opens the phone's install screen on the downloaded file; the user taps Install. */
+    /** Opens the phone's install screen on the verified file; the user taps Install. */
     static boolean install(Context context) {
+        if (context == null) return false;
         try {
+            if (!ApkProvider.file(context).exists()) return false;
             Intent intent = new Intent(Intent.ACTION_VIEW);
-            intent.setDataAndType(ApkProvider.uri(), "application/vnd.android.package-archive");
+            intent.setDataAndType(ApkProvider.uri(), MIME_APK);
             intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
             context.startActivity(intent);
             return true;
-        } catch (Throwable ignored) {
+        } catch (Throwable bad) {
             return false;
         }
     }
 
-    /** Opens the phone's Downloads screen; the user taps the APK there. */
-    static void openDownloads(Context context) {
+    /** Drops the downloaded update, for example when the user asks for a fresh copy. */
+    static void clear(Context context) {
         try {
-            Intent intent = new Intent(DownloadManager.ACTION_VIEW_DOWNLOADS);
-            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-            context.startActivity(intent);
+            File file = ApkProvider.file(context);
+            if (file.exists()) file.delete();
         } catch (Throwable ignored) {
-        }
-    }
-
-    private static String versionName(Context context) {
-        try {
-            return context.getPackageManager().getPackageInfo(context.getPackageName(), 0).versionName;
-        } catch (Throwable ignored) {
-            return "update";
         }
     }
 }
