@@ -165,22 +165,22 @@ Accessibility، وبرضو اتقفل — والمرجعي ١.٩.٧ نفسه ك�
 **إعدادات ثابتة:**
 - `package eg.train` · `minSdk 21` · `targetSdk 34` · `compileSdk 34`.
 - `android:debuggable` و`testOnly` و`sharedUserId`: **مش موجودين**.
-- مفيش provider للـAPK (اتشال في ١.٩.١٤ مع الـupdater القديم).
+- `ApkProvider` (authority `eg.train.apk`) موجود من ١.٩.١٦: بيقدّم الملف المتحقق منه للمثبّت
+  بـ`ACTION_VIEW` + `application/vnd.android.package-archive` + `grantUriPermissions`.
+  التطبيق نفسه ما بيثبّتش حاجة (مفيش `ACTION_INSTALL_PACKAGE` ولا `canRequestPackageInstalls`).
 - Firebase: مشروع `eg-train` (FCM للإشعارات + Measurement Protocol للإحصاء).
 - GoatCounter: `https://egtrain.goatcounter.com/count` بمسارات `/open/<version>-a<sdk>`،
   `/install`، `/model/…`، `/search/…`، `/session/…`، `/gov/…`.
-- التحديث: `UpdateCheck` بيقرأ `version.json` → `ApkInstall` بينزّل الـAPK بـ`DownloadManager`
-  في التنزيلات العامة → بيتحقق من `sha256` على الملف اللي نزل (ولو مش مطابق بيتمسح) →
-  بانر «التحديث نزل في التنزيلات — دوس عليه» + زر بيفتح التنزيلات.
-  **المنشور فعلاً هو ١.٩.١٥ (versionCode 100)، واتبنى من الفرع `wip/1.9.15-notification`
-  (tag `v1.9.15`)، وفرقه عن كود `main` نص الإشعار والبطانة بس. الفرع مش مدموج على `main`
-  بقرار، و`main` سايب على كود ١.٩.١٤ عن قصد.**
-  **التحديث بيتطلب من جوه التطبيق، ومفيش متصفح ومفيش لينك خارجي، والتطبيق مش بيثبّت نفسه.**
+- التحديث (من ١.٩.١٩، **مقفول**): `UpdateCheck` بيقرأ `version.json` → `ApkInstall` **بيستريم الـAPK
+  بنفسه** على `cacheDir/upd` — مفيش `DownloadManager`، ومفيش أي ملف في مجلد التنزيلات، ومفيش
+  متصفح → بيتحقق من الطول و`sha256` على الملف النازل (ولو مش مطابق بيتمسح) → الإشعار
+  «التحديث جاهز — دوس تثبّته» + المثبّت بيفتح على `content://eg.train.apk`.
+  **المنشور حالياً ١.٩.١٩ (versionCode 104).** التفاصيل المقفولة في `BUILD-CONFIG.md`.
 - البيانات: `data-version.json` (الـrev) و`data.json` (الرحلات والخطوط)، و`assets/lines.json`
   بيتولّد وقت البناء من `data.json`.
 
 **قواعد إسلام اللي لازم تتحترم في أي كود جديد:**
 - مفيش أي سطر مصدر/إخلاء مسؤولية/«الموقع الرسمي» داخل واجهة التطبيق.
-- التحديث بيوصل من جوه التطبيق، مش برابط يتثبت يدوي (الدوسة الأخيرة على الملف في التنزيلات).
+- التحديث بيوصل من جوه التطبيق، مش برابط يتثبت يدوي، **ومفيش ملف بيروح مجلد التنزيلات** (١.٩.١٩+).
 - التطبيق ما يطلعش «ضار» عند Play Protect.
 - نسخة واحدة بس على GitHub (غير المرجعي).
