@@ -32,7 +32,7 @@ final class Stats {
     private static final String COUNTER = "https://egtrain.goatcounter.com/count?";
     private static final String GA4_ENDPOINT = "https://www.google-analytics.com/mp/collect";
     private static final String GA4_APP_ID = "1:462647577309:android:8ec107f1b121ddaf65e934";
-    private static final String GA4_SECRET = "LKmsrJwqQ6m4ef_7gQDgSQ";
+    private static final String GA4_SECRET = "8EKp8IWvQbudCUUhnqGGwA";
     private static final String PREFS = "egt_stats";
     private static final int QUEUE_MAX = 25;
     private static final int CONNECT_MS = 8000;
@@ -281,7 +281,7 @@ final class Stats {
         SharedPreferences prefs = context.getSharedPreferences(PREFS, 0);
         String id = prefs.getString("cid", "");
         if (id != null && id.length() > 0) return id;
-        String created = UUID.randomUUID().toString();
+        String created = UUID.randomUUID().toString().replace("-", "");
         prefs.edit().putString("cid", created).apply();
         return created;
     }
@@ -333,6 +333,8 @@ final class Stats {
             JSONArray events = new JSONArray();
             events.put(body);
             JSONObject request = new JSONObject();
+            // client_id and app_instance_id are a oneof in the measurement protocol: sending both
+            // makes the whole payload invalid. client_id alone is what GA4 attributes a user to.
             request.put("client_id", clientId(context));
             request.put("events", events);
             String payload = request.toString();

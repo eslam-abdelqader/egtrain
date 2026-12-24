@@ -96,6 +96,15 @@
             android:exported="false"
             android:foregroundServiceType="location" />
 
+        <!-- Firebase initialises itself from res/values/strings.xml at process start. Without
+             this provider FirebaseApp only comes up when Fcm.start() runs, so anything that
+             touches Firebase before that (or after a service-only start) sees an empty app. -->
+        <provider
+            android:name="com.google.firebase.provider.FirebaseInitProvider"
+            android:authorities="eg.train.firebaseinitprovider"
+            android:exported="false"
+            android:initOrder="100" />
+
         <!-- Firebase: components are discovered by name, so these entries must stay. -->
         <service
             android:name="com.google.firebase.components.ComponentDiscoveryService"
