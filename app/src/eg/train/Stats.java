@@ -20,7 +20,7 @@ import org.json.JSONObject;
  *
  * Two sinks:
  * <ul>
- *   <li>GoatCounter — the counter the owner reads (opens, installs, model, network region,
+ *   <li>GoatCounter — the counter the owner reads (opens, installs, model, governorate,
  *       searches, session length). The open event carries the version and Android level as
  *       {@code open/<versionName>-a<sdk>}.</li>
  *   <li>Firebase/GA4 measurement protocol — the same events as analytics events, queued
@@ -172,46 +172,71 @@ final class Stats {
         }
     }
 
+    /**
+     * The governorate the phone itself reported, or "". Read from its own key: an older build
+     * stored an IP-derived region under "gov", and that value must never be reused as a place.
+     */
     static String gov(Context context) {
         try {
-            return context.getSharedPreferences(PREFS, 0).getString("gov", "");
+            return context.getSharedPreferences(PREFS, 0).getString("gov_name", "");
         } catch (Throwable ignored) {
             return "";
         }
     }
 
     /**
-     * Asks a free geo-IP service for the network region once, then counts it as /ip/. It is the
-     * location of the network exit, not of the phone, so it is never written as the device place.
+     * Names the governorate from the position the phone already knows, and counts it.
+     *
+     * <p>Only a last known position is read: the app never asks for a new fix for statistics, and
+     * never asks for the location permission here. If the user has not already allowed location
+     * for the trip feature, there is no position, and then there is no governorate at all - the
+     * row goes out without one. Nothing is guessed and no service is asked.
      */
     private static void lookupGovernorate(final Context context) {
         new Thread(new Runnable() {
             @Override
             public void run() {
-                HttpURLConnection connection = null;
                 try {
-                    connection = (HttpURLConnection) new URL("https://ipwho.is/").openConnection();
-                    connection.setConnectTimeout(2500);
-                    connection.setReadTimeout(2500);
-                    connection.setUseCaches(false);
-                    connection.setRequestProperty("User-Agent", USER_AGENT);
-                    if (connection.getResponseCode() != 200) return;
-                    String body = Http.readAll(connection.getInputStream());
-                    JSONObject json = new JSONObject(body);
-                    if (!json.optBoolean("success", false)) return;
-                    String region = json.optString("region", "").trim();
-                    if (region.length() == 0) return;
-                    context.getSharedPreferences(PREFS, 0).edit().putString("gov", region).apply();
-                    send(COUNTER + "p=%2Fip%2F" + slug(region) + "&t=ip");
+                    SharedPreferences prefs = context.getSharedPreferences(PREFS, 0);
+                    prefs.edit().remove("gov").apply();
+                    String known = gov(context);
+                    if (known.length() == 0) {
+                        int granted;
+                        try {
+                            granted = context.checkSelfPermission(
+                                    android.Manifest.permission.ACCESS_COARSE_LOCATION);
+                        } catch (Throwable tooOld) {
+                            granted = -1;
+                        }
+                        if (granted != android.content.pm.PackageManager.PERMISSION_GRANTED) return;
+                        android.location.LocationManager manager =
+                                (android.location.LocationManager) context.getSystemService(
+                                        Context.LOCATION_SERVICE);
+                        if (manager == null) return;
+                        android.location.Location best = null;
+                        String[] providers = new String[]{
+                                android.location.LocationManager.GPS_PROVIDER,
+                                android.location.LocationManager.NETWORK_PROVIDER,
+                                android.location.LocationManager.PASSIVE_PROVIDER};
+                        for (int i = 0; i < providers.length; i++) {
+                            android.location.Location location;
+                            try {
+                                location = manager.getLastKnownLocation(providers[i]);
+                            } catch (Throwable denied) {
+                                location = null;
+                            }
+                            if (location != null && (best == null || location.getTime() > best.getTime())) {
+                                best = location;
+                            }
+                        }
+                        if (best == null) return;
+                        known = Geo.governorateFor(best.getLatitude(), best.getLongitude());
+                        if (known.length() == 0) return;
+                        prefs.edit().putString("gov_name", known).apply();
+                        send(COUNTER + "p=%2Fgov%2F" + encode(known) + "&t=gov");
+                    }
                     deviceHit(context);
                 } catch (Throwable ignored) {
-                } finally {
-                    if (connection != null) {
-                        try {
-                            connection.disconnect();
-                        } catch (Throwable ignored) {
-                        }
-                    }
                 }
             }
         }).start();
@@ -319,7 +344,7 @@ final class Stats {
             params.put("android_version", Build.VERSION.RELEASE == null ? "" : Build.VERSION.RELEASE);
             params.put("device_model", Build.MODEL == null ? "" : Build.MODEL);
             String governorate = gov(context);
-            if (governorate.length() > 0) params.put("ip_region", governorate);
+            if (governorate.length() > 0) params.put("gov", governorate);
             params.put("session_id", sessionId(context));
             params.put("engagement_time_msec", 100);
             if (extra != null) {

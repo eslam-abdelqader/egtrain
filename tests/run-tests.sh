@@ -16,11 +16,16 @@ mkdir -p "$OUT"
   "$APP/src/eg/train/Fmt.java" \
   "$APP/src/eg/train/Planner.java" \
   "$APP/src/eg/train/FeedSpec.java" \
+  "$APP/src/eg/train/Geo.java" \
   "$ROOT"/planner/*.java \
-  "$ROOT"/data/*.java
+  "$ROOT"/data/*.java \
+  "$ROOT"/geo/*.java
 
 echo "--- planner regression ---"
 "$JDK/bin/java" -Dfile.encoding=UTF-8 -Dstdout.encoding=UTF-8 -cp "$OUT:$ROOT/json.jar" eg.train.PlannerRegressionTest
+
+echo "--- governorate table ---"
+"$JDK/bin/java" -Dfile.encoding=UTF-8 -Dstdout.encoding=UTF-8 -cp "$OUT:$ROOT/json.jar" eg.train.GeoTest
 
 echo "--- feed and data checks ---"
 "$JDK/bin/java" -Dfile.encoding=UTF-8 -Dstdout.encoding=UTF-8 -cp "$OUT:$ROOT/json.jar" eg.train.FeedTest "$DATA"
