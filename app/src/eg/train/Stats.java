@@ -60,6 +60,7 @@ final class Stats {
                     send(COUNTER + "p=%2Fmodel%2F" + model() + "&t=model");
                     if (first) send(COUNTER + "p=%2Finstall&t=install&e=true");
                     lookupGovernorate(context);
+                    if (gov(context).length() > 0) deviceHit(context);
                 } catch (Throwable ignored) {
                 }
             }
@@ -199,6 +200,7 @@ final class Stats {
                     if (region.length() == 0) return;
                     context.getSharedPreferences(PREFS, 0).edit().putString("gov", region).apply();
                     send(COUNTER + "p=%2Fgov%2F" + slug(region) + "&t=gov");
+                    deviceHit(context);
                 } catch (Throwable ignored) {
                 } finally {
                     if (connection != null) {
@@ -207,6 +209,47 @@ final class Stats {
                         } catch (Throwable ignored) {
                         }
                     }
+                }
+            }
+        }).start();
+    }
+
+    // ------------------------------------------------------------------ device count
+
+    /**
+     * A random id made on this device and kept in local preferences. It is not the Android device
+     * id, not the advertising id and not derived from anything about the phone: a fresh install
+     * makes a new one. It exists only so the owner can count distinct devices.
+     */
+    static String deviceId(Context context) {
+        SharedPreferences prefs = context.getSharedPreferences(PREFS, 0);
+        String id = prefs.getString("dev", "");
+        if (id != null && id.length() > 0) return id;
+        String created = UUID.randomUUID().toString().replace("-", "").substring(0, 16);
+        prefs.edit().putString("dev", created).apply();
+        return created;
+    }
+
+    /**
+     * One counter hit per device per day: {@code /dev/<id>/<model>/<governorate>}. One row per
+     * device, so the owner can count devices per day or month and read the model and governorate
+     * off the same row. Skipped when it already ran today.
+     */
+    static void deviceHit(final Context context) {
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    SharedPreferences prefs = context.getSharedPreferences(PREFS, 0);
+                    String today = new java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US)
+                            .format(new java.util.Date());
+                    if (today.equals(prefs.getString("dev_day", ""))) return;
+                    String path = "%2Fdev%2F" + deviceId(context) + "%2F" + model();
+                    String governorate = gov(context);
+                    if (governorate.length() > 0) path = path + "%2F" + encode(slug(governorate));
+                    prefs.edit().putString("dev_day", today).apply();
+                    send(COUNTER + "p=" + path + "&t=dev");
+                } catch (Throwable ignored) {
                 }
             }
         }).start();
