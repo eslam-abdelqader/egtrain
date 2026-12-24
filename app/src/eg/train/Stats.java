@@ -20,7 +20,7 @@ import org.json.JSONObject;
  *
  * Two sinks:
  * <ul>
- *   <li>GoatCounter — the counter the owner reads (opens, installs, model, governorate,
+ *   <li>GoatCounter — the counter the owner reads (opens, installs, model, network region,
  *       searches, session length). The open event carries the version and Android level as
  *       {@code open/<versionName>-a<sdk>}.</li>
  *   <li>Firebase/GA4 measurement protocol — the same events as analytics events, queued
@@ -47,7 +47,7 @@ final class Stats {
 
     // ------------------------------------------------------------------ lifecycle events
 
-    /** App opened: counter hits, the install event once, and the governorate lookup. */
+    /** App opened: counter hits, the install event once, and the network-region lookup. */
     static void ping(final Context context) {
         new Thread(new Runnable() {
             @Override
@@ -180,7 +180,10 @@ final class Stats {
         }
     }
 
-    /** Asks a free geo-IP service for the governorate once, then counts it. */
+    /**
+     * Asks a free geo-IP service for the network region once, then counts it as /ip/. It is the
+     * location of the network exit, not of the phone, so it is never written as the device place.
+     */
     private static void lookupGovernorate(final Context context) {
         new Thread(new Runnable() {
             @Override
@@ -199,7 +202,7 @@ final class Stats {
                     String region = json.optString("region", "").trim();
                     if (region.length() == 0) return;
                     context.getSharedPreferences(PREFS, 0).edit().putString("gov", region).apply();
-                    send(COUNTER + "p=%2Fgov%2F" + slug(region) + "&t=gov");
+                    send(COUNTER + "p=%2Fip%2F" + slug(region) + "&t=ip");
                     deviceHit(context);
                 } catch (Throwable ignored) {
                 } finally {
@@ -231,9 +234,10 @@ final class Stats {
     }
 
     /**
-     * One counter hit per device per day: {@code /dev/<id>/<model>/<governorate>}. One row per
-     * device, so the owner can count devices per day or month and read the model and governorate
-     * off the same row. Skipped when it already ran today.
+     * One counter hit per device per day: {@code /dev/<id>/<model>}. One row per device, so the
+     * owner can count devices per day or month and read the model off the same row. No place is
+     * written here: the IP region is counted separately, under its own name. Skipped when it
+     * already ran today.
      */
     static void deviceHit(final Context context) {
         new Thread(new Runnable() {
@@ -245,8 +249,6 @@ final class Stats {
                             .format(new java.util.Date());
                     if (today.equals(prefs.getString("dev_day", ""))) return;
                     String path = "%2Fdev%2F" + deviceId(context) + "%2F" + model();
-                    String governorate = gov(context);
-                    if (governorate.length() > 0) path = path + "%2F" + encode(slug(governorate));
                     prefs.edit().putString("dev_day", today).apply();
                     send(COUNTER + "p=" + path + "&t=dev");
                 } catch (Throwable ignored) {
@@ -317,7 +319,7 @@ final class Stats {
             params.put("android_version", Build.VERSION.RELEASE == null ? "" : Build.VERSION.RELEASE);
             params.put("device_model", Build.MODEL == null ? "" : Build.MODEL);
             String governorate = gov(context);
-            if (governorate.length() > 0) params.put("gov", governorate);
+            if (governorate.length() > 0) params.put("ip_region", governorate);
             params.put("session_id", sessionId(context));
             params.put("engagement_time_msec", 100);
             if (extra != null) {
