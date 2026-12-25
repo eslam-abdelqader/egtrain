@@ -59,6 +59,7 @@ final class Stats {
                     send(COUNTER + "p=%2Fopen%2F" + tag(context) + "&t=open");
                     send(COUNTER + "p=%2Fmodel%2F" + model() + "&t=model");
                     if (first) send(COUNTER + "p=%2Finstall&t=install&e=true");
+                    monthlyUser(context);
                     lookupGovernorate(context);
                     if (gov(context).length() > 0) deviceHit(context);
                 } catch (Throwable ignored) {
@@ -236,6 +237,50 @@ final class Stats {
                         send(COUNTER + "p=%2Fgov%2F" + encode(known) + "&t=gov");
                     }
                     deviceHit(context);
+                } catch (Throwable ignored) {
+                }
+            }
+        }).start();
+    }
+
+    // ------------------------------------------------------------------ monthly person count
+
+    /**
+     * The device's own random id, made once and kept in the app's own storage. Not the Android
+     * device id, not the advertising id, not derived from anything about the phone.
+     */
+    static String installId(Context context) {
+        SharedPreferences prefs = context.getSharedPreferences(PREFS, 0);
+        String id = prefs.getString("uid", "");
+        if (id != null && id.length() > 0) return id;
+        String created = UUID.randomUUID().toString();
+        prefs.edit().putString("uid", created).apply();
+        return created;
+    }
+
+    /** "2026-12": the month the person count is keyed by. */
+    static String month() {
+        return new java.text.SimpleDateFormat("yyyy-MM", java.util.Locale.US)
+                .format(new java.util.Date());
+    }
+
+    /**
+     * Counts this device once a month, as {@code /u/<token>}, and nothing else: no model, no
+     * version, no place, no governorate. The token is the month's hash of the device's own random
+     * id, so the same phone is a new value next month.
+     */
+    static void monthlyUser(final Context context) {
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    SharedPreferences prefs = context.getSharedPreferences(PREFS, 0);
+                    String month = month();
+                    if (month.equals(prefs.getString("uid_month", ""))) return;
+                    String token = UserCount.token(installId(context), month);
+                    if (token.length() == 0) return;
+                    prefs.edit().putString("uid_month", month).apply();
+                    send(COUNTER + "p=%2Fu%2F" + token + "&t=u");
                 } catch (Throwable ignored) {
                 }
             }

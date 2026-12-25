@@ -18,6 +18,7 @@ refuse to publish an update that is incomplete.
 | `merge_restore.py` | Restores trains that exist in an older rev and are missing from a new build, matched on train id within the same route pair. Use it after a Friday read, or whenever a build comes out short. |
 | `run_gate.py` | The publish gate. Four checks on `data.json` + `data-version.json`. Nothing goes out unless all four pass. |
 | `test_run_gate.py` | 13 stdlib tests for the gate, including the regression that matters: `runs` must be the length of `runs[]`, never the trip total. |
+| `monthly_users.py` | Counts the people who used the app in one month: the distinct `/u/<twelve hex>` values, one per device per month. Needs a GoatCounter API token (`GOATCOUNTER_TOKEN`); the file's docstring gives the dashboard route that needs none. |
 
 ## Order of work
 
