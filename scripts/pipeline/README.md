@@ -1,0 +1,78 @@
+# EG.Train data pipeline
+
+Everything needed to rebuild `data.json` from the official ENR timetable and to
+refuse to publish an update that is incomplete.
+
+**القاعدتان اللتان لا تُكسران**
+1. البيانات من الموقع الرسمي فقط. لا يُكتب رقم من عندنا: أي قيمة غير مقروءة من الشبكة تُترك كما هي أو تُبلَّغ كفرق، ولا تُخمَّن.
+2. أي سحب للشبكة يوم جمعة بينتج بيانات ناقصة. الرحلات التي لا تعمل الجمعة تختفي من الشبكة، فتُقرأ البيانات على يوم آخر أو تُدمج مع rev 68.
+
+## Files
+
+| File | What it does |
+| --- | --- |
+| `harvest_enr.py` | Reads one origin>destination pair off the official ENR grid for a given date and prints one JSON line: the trips, the page count, the selected stations. Handles pagination (20 rows a page), clears the train filter box before every query, and forces the next page when a count is a multiple of 20. |
+| `run_harvest.sh` | Runs two browser leases side by side over two pair lists, one JSON line per pair, skipping pairs already read. Refuses to start on a Friday date. |
+| `stations_map.json` | Station name to ENR station id, 906 entries. Required by the harvester. |
+| `build_rev.py` | Builds a new `data.json` from a harvest: keeps the best (largest) reading per pair, drops the three routes with no service, converts 12-hour grid times to 24-hour, and keeps every rev-68 route the harvest did not cover. |
+| `merge_restore.py` | Restores trains that exist in an older rev and are missing from a new build, matched on train id within the same route pair. Use it after a Friday read, or whenever a build comes out short. |
+| `run_gate.py` | The publish gate. Four checks on `data.json` + `data-version.json`. Nothing goes out unless all four pass. |
+| `test_run_gate.py` | 13 stdlib tests for the gate, including the regression that matters: `runs` must be the length of `runs[]`, never the trip total. |
+
+## Order of work
+
+```bash
+# 1. read the grid (DATE must be a day the trains run - never a Friday)
+DATE=2026-12-25 ENR_LEASE=L-... SW_TAB=1 python3 harvest_enr.py 2026-12-25 "المنصوره>القاهره"
+
+# 2. build the data file from the harvest
+python3 build_rev.py old/data.json out/data.json
+
+# 3. restore anything the harvest could not see (Friday-suspended trains)
+python3 merge_restore.py out/data.json out/data-fixed.json
+
+# 4. write data-version.json (dataVersion, url, sha256, bytes, runs, lines)
+
+# 5. gate it
+python3 run_gate.py --data out/data.json --manifest out/data-version.json
+```
+
+`data.json` fields: `rev`, `changelog`, `runs[]`, `lines[]`. `lines[]` is the
+route list, each with its `runs[]` of `{id, dep, arr}`. The app counts the
+top-level `runs[]` array.
+
+## The four gates
+
+Measured from the app itself, in `run_gate.py`:
+
+| Gate | Check |
+| --- | --- |
+| G1 | `dataVersion` > 0 |
+| G2 | `url` starts with `https://` |
+| G3 | `sha256` is exactly 64 hex characters and matches the sha256 of `data.json` |
+| G4 | 800 <= `runs` <= 3000, where `runs` = `len(data.json["runs"])` |
+
+A manifest once shipped with `runs: 6125` (the trip total) and the app rejected
+it. The correct value was 1350, the length of `runs[]`. `test_run_gate.py`
+pins that case.
+
+`run_gate.py` also warns, without blocking, when the manifest disagrees with
+the data on `runs`, `bytes` or `rev`, when `lines[]` is empty or carries no
+trips, or when a route pair appears twice.
+
+## Where the app reads from
+
+`raw.githubusercontent.com/eslam-abdelqader/egtrain/refs/heads/main/data.json`,
+gated by `data-version.json` in the same place. The release asset
+`releases/download/data/data.json` is a backup copy, not the source. After a
+commit the raw URL can serve the previous file for a few minutes; wait and
+re-read rather than uploading again.
+
+## Requirements
+
+Python 3 standard library only, plus the `tools` CLI for the cloud browser
+(`tools cloud_browser execute-js`, `navigate`) and `jq`. The harvester talks to
+the grid page through a signed-in browser lease; it takes the lease id from
+`ENR_LEASE` (or `/tmp/leaseU.txt`) and the tab from `SW_TAB` (or
+`/tmp/tab1.txt`), and appends its readings to `ENR_OUT` (default
+`/tmp/verify.jsonl`).
