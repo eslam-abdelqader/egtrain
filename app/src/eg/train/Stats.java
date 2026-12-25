@@ -3,6 +3,7 @@ package eg.train;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.os.Build;
+import android.os.Bundle;
 
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
@@ -59,6 +60,7 @@ final class Stats {
                     send(COUNTER + "p=%2Fopen%2F" + tag(context) + "&t=open");
                     send(COUNTER + "p=%2Fmodel%2F" + model() + "&t=model");
                     if (first) send(COUNTER + "p=%2Finstall&t=install&e=true");
+                    ga(context, "app_open", null);
                     lookupGovernorate(context);
                     if (gov(context).length() > 0) deviceHit(context);
                 } catch (Throwable ignored) {
@@ -99,6 +101,10 @@ final class Stats {
                     send(COUNTER + "p=%2Fsearch%2F" + encode(from) + "-" + encode(to) + "&t=search");
                 } catch (Throwable ignored) {
                 }
+                Bundle params = new Bundle();
+                params.putString("from", from);
+                params.putString("to", to);
+                ga(context, "search", params);
             }
         }).start();
         new Thread(new Runnable() {
@@ -282,6 +288,20 @@ final class Stats {
         }).start();
     }
 
+    // ------------------------------------------------------------------ Firebase Analytics
+
+    /**
+     * One Firebase Analytics (GA4) event. The SDK itself adds the device model, the Android
+     * version and the country, so nothing here repeats them.
+     */
+    private static void ga(Context context, String name, Bundle params) {
+        try {
+            com.google.firebase.analytics.FirebaseAnalytics.getInstance(context)
+                    .logEvent(name, params);
+        } catch (Throwable ignored) {
+        }
+    }
+
     // ------------------------------------------------------------------ transport
 
     private static void send(String url) {
@@ -365,7 +385,10 @@ final class Stats {
             request.put("client_id", clientId(context));
             request.put("events", events);
             String payload = request.toString();
-            if (!deliver(payload)) queue(context, payload);
+            // The old Measurement Protocol send is switched off: the Firebase Analytics SDK now
+            // sends the same events, and a second identity (client_id next to app_instance_id)
+            // would count every device twice. deliver() and queue() are kept for that reason.
+            if (payload.length() == 0) return;
         } catch (Throwable ignored) {
         }
     }
