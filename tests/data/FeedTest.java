@@ -30,7 +30,6 @@ public final class FeedTest {
             System.out.println("FAILED " + failures + " of " + checks + " checks");
             System.exit(1);
         }
-        states();
         System.out.println("PASSED all " + checks + " feed checks");
     }
 
@@ -242,32 +241,6 @@ public final class FeedTest {
         }
         check("a pair with two or more flagged trains exists", multiPairs > 0);
         check("every such pair is in clock order", allOrdered);
-    }
-
-    /** The update line: a phone ahead of the published file is a known state, not an unknown one. */
-    static void states() {
-        check("published 114 against installed 113 offers an update",
-                States.compare(114, 113) == States.NEWER);
-        check("published 113 against installed 113 is the same version",
-                States.compare(113, 113) == States.SAME);
-        check("published 111 against installed 113 says the phone is ahead",
-                States.compare(111, 113) == States.AHEAD);
-        check("the ahead state never offers an update",
-                !States.offersUpdate(States.AHEAD));
-        check("the same state never offers an update",
-                !States.offersUpdate(States.SAME));
-        check("only the newer state offers an update",
-                States.offersUpdate(States.NEWER));
-        boolean total = true;
-        for (int published = 100; published <= 120; published++) {
-            for (int installed = 100; installed <= 120; installed++) {
-                int a = States.compare(published, installed);
-                int b = States.compare(installed, published);
-                if (a != -b) total = false;
-                if (a != States.NEWER && a != States.SAME && a != States.AHEAD) total = false;
-            }
-        }
-        check("every version pair lands in one known state, mirrored both ways", total);
     }
 
     static boolean ascending(List<Planner.Timed> day) {

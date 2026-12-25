@@ -98,7 +98,6 @@ public class MainActivity extends Activity {
         boolean skipped;
         boolean failed;
         boolean newer;
-        boolean ahead;
         boolean unknown;
         boolean shaOk = true;
         String name = "";
@@ -667,8 +666,7 @@ public class MainActivity extends Activity {
                     maybeFinish(appCheck, feedCheck);
                     return;
                 }
-                int side = States.compare(versionCode, installed);
-                if (side == States.NEWER) {
+                if (versionCode > installed) {
                     appCheck.newer = true;
                     appCheck.name = versionName;
                     appCheck.url = url;
@@ -677,10 +675,8 @@ public class MainActivity extends Activity {
                     maybeFinish(appCheck, feedCheck);
                     return;
                 }
-                if (side == States.AHEAD) {
-                    // The phone is ahead of the published file; that is a known state.
-                    appCheck.ahead = true;
-                    appCheck.name = versionName;
+                if (versionCode < installed) {
+                    appCheck.unknown = true;
                     appCheck.done = true;
                     maybeFinish(appCheck, feedCheck);
                     return;
@@ -730,8 +726,6 @@ public class MainActivity extends Activity {
             first = "فيه تحديث للتطبيق: " + app.name + " · نسختك " + version;
         } else if (app.failed) {
             first = "مفيش اتصال — مش قادر أتأكد من نسخة التطبيق";
-        } else if (app.ahead) {
-            first = "نسختك أحدث من المنشورة (" + version + ")";
         } else if (app.unknown) {
             first = "مش قادر أتأكد من نسخة التطبيق";
         } else if (!app.shaOk) {
@@ -745,8 +739,6 @@ public class MainActivity extends Activity {
             second = "فيه تحديث للخطوط";
         } else if (feed.result == FeedSync.V_OK) {
             second = "\u2713 الخطوط على آخر نسخة";
-        } else if (feed.result == FeedSync.V_AHEAD) {
-            second = "الخطوط على الجهاز أحدث من المنشورة";
         } else if (feed.result == FeedSync.V_CORRUPT) {
             second = "الداتا على الجهاز ناقصة";
         } else if (feed.result == FeedSync.V_UNKNOWN) {
@@ -775,7 +767,7 @@ public class MainActivity extends Activity {
 
         String button = app.newer ? "تحديث"
                 : feed.result == FeedSync.V_CORRUPT ? "تنزيل الداتا" : null;
-        boolean allGood = !app.failed && !app.newer && !app.ahead && !app.unknown && app.shaOk
+        boolean allGood = !app.failed && !app.newer && !app.unknown && app.shaOk
                 && feed.result == FeedSync.V_OK;
         showBanner(first + "\n" + second, button, false, allGood);
         hideBannerSoon(4000);

@@ -16,7 +16,6 @@ mkdir -p "$OUT"
   "$APP/src/eg/train/Fmt.java" \
   "$APP/src/eg/train/Planner.java" \
   "$APP/src/eg/train/FeedSpec.java" \
-  "$APP/src/eg/train/States.java" \
   "$APP/src/eg/train/Geo.java" \
   "$ROOT"/planner/*.java \
   "$ROOT"/data/*.java \

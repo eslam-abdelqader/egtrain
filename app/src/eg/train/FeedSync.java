@@ -75,7 +75,6 @@ final class FeedSync {
     static final int V_CORRUPT = 12;
     static final int V_UNKNOWN = 13;
     static final int V_OFFLINE = 14;
-    static final int V_AHEAD = 15;
 
     interface Verify {
         void done(int state, int serverRev, int localRev);
@@ -97,12 +96,10 @@ final class FeedSync {
                     try {
                         FeedSpec.Manifest manifest = FeedSpec.manifest(body);
                         serverRev = manifest.dataVersion;
-                        int side = States.compare(manifest.dataVersion, localRev);
-                        if (side == States.NEWER) {
+                        if (manifest.dataVersion > localRev) {
                             state = V_NEWER;
-                        } else if (side == States.AHEAD) {
-                            // The device holds a newer revision than the published manifest.
-                            state = V_AHEAD;
+                        } else if (manifest.dataVersion < localRev) {
+                            state = V_UNKNOWN;
                         } else {
                             byte[] local = store.downloadedPayload();
                             if (local == null) {
