@@ -84,6 +84,7 @@ public class MainActivity extends Activity {
     private boolean lightMode;
     private static final int ACT_NONE = 0;
     private static final int ACT_DOWNLOAD = 1;
+    private static final int ACT_FEED = 2;
 
     private boolean downloading;
     private int bannerAction;
@@ -97,6 +98,8 @@ public class MainActivity extends Activity {
         boolean skipped;
         boolean failed;
         boolean newer;
+        boolean unknown;
+        boolean shaOk = true;
         String name = "";
         String url = "";
         String sha = "";
@@ -612,6 +615,14 @@ public class MainActivity extends Activity {
     private void onBannerAction() {
         if (bannerAction == ACT_DOWNLOAD) {
             startDownload();
+        } else if (bannerAction == ACT_FEED) {
+            store.dropDownloaded();
+            FeedSync.sync(store, true, new FeedSync.Done() {
+                @Override
+                public void done(int result, int lines, int changes) {
+                    checkUpdate(true);
+                }
+            });
         } else {
             hideBannerSoon(0);
         }
@@ -633,83 +644,110 @@ public class MainActivity extends Activity {
                     pendingUrl = url;
                     pendingSha = sha;
                     bannerAction = ACT_DOWNLOAD;
-                    showBanner("في نسخة جديدة من التطبيق: " + versionName, "تحديث", false, false);
+                    showBanner("فيه تحديث للتطبيق: " + versionName, "تحديث", false, false);
                     askUpdateNotifications();
                 }
             });
             return;
         }
+        // One pass, two real checks: the app's version file and the timetable's manifest.
         showBanner("بيتحقق من التحديثات…", null, false, false);
         final Check appCheck = new Check();
         final Check feedCheck = new Check();
-        if (BuildFlags.isTestBuild(this)) {
-            appCheck.done = true;
-            appCheck.skipped = true;
-        } else {
-            UpdateCheck.check(this, new UpdateCheck.Listener() {
-                @Override
-                public void on(int versionCode, String versionName, String url, String sha) {
-                    appCheck.done = true;
-                    if (versionCode < 0) {
-                        appCheck.failed = true;
-                    } else if (versionCode > UpdateCheck.installedVersionCode(MainActivity.this)) {
-                        appCheck.newer = true;
-                        appCheck.name = versionName;
-                        appCheck.url = url;
-                        appCheck.sha = sha;
-                    }
-                    if (feedCheck.done) finishCheck(appCheck, feedCheck);
-                }
-            });
-        }
-        FeedSync.sync(store, force, new FeedSync.Done() {
+
+        UpdateCheck.check(this, new UpdateCheck.Listener() {
             @Override
-            public void done(int result, int lines, int changes) {
+            public void on(final int versionCode, final String versionName, final String url,
+                           final String sha) {
+                final int installed = UpdateCheck.installedVersionCode(MainActivity.this);
+                if (versionCode < 0) {
+                    appCheck.failed = true;
+                    appCheck.done = true;
+                    maybeFinish(appCheck, feedCheck);
+                    return;
+                }
+                if (versionCode > installed) {
+                    appCheck.newer = true;
+                    appCheck.name = versionName;
+                    appCheck.url = url;
+                    appCheck.sha = sha;
+                    appCheck.done = true;
+                    maybeFinish(appCheck, feedCheck);
+                    return;
+                }
+                if (versionCode < installed) {
+                    appCheck.unknown = true;
+                    appCheck.done = true;
+                    maybeFinish(appCheck, feedCheck);
+                    return;
+                }
+                // Same version: the installed APK has to carry the fingerprint the file names.
+                new Thread(new Runnable() {
+                    @Override
+                    public void run() {
+                        final String local = Verify.installedApkSha(MainActivity.this);
+                        ui.post(new Runnable() {
+                            @Override
+                            public void run() {
+                                if (local.length() == 0 || sha.length() == 0) {
+                                    appCheck.unknown = true;
+                                } else {
+                                    appCheck.shaOk = sha.equalsIgnoreCase(local);
+                                }
+                                appCheck.done = true;
+                                maybeFinish(appCheck, feedCheck);
+                            }
+                        });
+                    }
+                }).start();
+            }
+        });
+
+        FeedSync.verify(store, new FeedSync.Verify() {
+            @Override
+            public void done(int state, int serverRev, int localRev) {
+                feedCheck.result = state;
                 feedCheck.done = true;
-                feedCheck.result = result;
-                feedCheck.lines = lines;
-                feedCheck.changes = changes;
-                if (appCheck.done) finishCheck(appCheck, feedCheck);
+                maybeFinish(appCheck, feedCheck);
             }
         });
     }
 
+    private void maybeFinish(Check app, Check feed) {
+        if (!app.done || !feed.done) return;
+        finishCheck(app, feed);
+    }
+
     private void finishCheck(Check app, Check feed) {
         String version = myVersion();
-        boolean feedFailed = feed.result == FeedSync.FAILED || feed.result < 0;
 
-        // Two independent answers, never one sentence: the app's version and the timetable's.
         String first;
         if (app.newer) {
             first = "فيه تحديث للتطبيق: " + app.name + " · نسختك " + version;
         } else if (app.failed) {
             first = "مفيش اتصال — مش قادر أتأكد من نسخة التطبيق";
-        } else if (app.skipped) {
-            first = "نسخة التطبيق مش بتتفحص في البناء ده";
+        } else if (app.unknown) {
+            first = "مش قادر أتأكد من نسخة التطبيق";
+        } else if (!app.shaOk) {
+            first = "نسخة التطبيق على الجهاز مش مطابقة للبصمة";
         } else {
             first = "\u2713 التطبيق محدّث لآخر نسخة (" + version + ")";
         }
 
         String second;
-        if (feed.result == FeedSync.UPDATED) {
-            second = "\u2713 اتحدّثت الجداول: " + feed.lines + " خط"
-                    + (feed.changes > 0 ? " · " + feed.changes + " تغيير" : " · مفيش تغييرات");
-        } else if (feed.result == FeedSync.SAME) {
+        if (feed.result == FeedSync.V_NEWER) {
+            second = "فيه تحديث للخطوط";
+        } else if (feed.result == FeedSync.V_OK) {
             second = "\u2713 الخطوط على آخر نسخة";
-        } else if (feedFailed) {
-            second = "مفيش اتصال — مش قادر أتأكد من الخطوط";
+        } else if (feed.result == FeedSync.V_CORRUPT) {
+            second = "الداتا على الجهاز ناقصة";
+        } else if (feed.result == FeedSync.V_UNKNOWN) {
+            second = "مش قادر أتأكد من الخطوط";
         } else {
-            second = "الخطوط زي ما هي";
+            second = "مفيش اتصال — مش قادر أتأكد من الخطوط";
         }
 
-        if (app.newer) {
-            pendingUrl = app.url;
-            pendingSha = app.sha;
-            bannerAction = ACT_DOWNLOAD;
-        }
-
-        if (app.failed && feedFailed) {
-            // Nothing reached the network: say exactly that and nothing else.
+        if (app.failed && feed.result == FeedSync.V_OFFLINE) {
             bannerAction = ACT_NONE;
             showBanner("مفيش اتصال", null, true, false);
             hideBannerSoon(3000);
@@ -717,9 +755,21 @@ public class MainActivity extends Activity {
             return;
         }
 
-        boolean allGood = !app.failed && !app.newer && !app.skipped
-                && (feed.result == FeedSync.SAME || feed.result == FeedSync.UPDATED);
-        showBanner(first + "\n" + second, app.newer ? "تحديث" : null, false, allGood);
+        if (app.newer) {
+            pendingUrl = app.url;
+            pendingSha = app.sha;
+            bannerAction = ACT_DOWNLOAD;
+        } else if (feed.result == FeedSync.V_CORRUPT) {
+            bannerAction = ACT_FEED;
+        } else {
+            bannerAction = ACT_NONE;
+        }
+
+        String button = app.newer ? "تحديث"
+                : feed.result == FeedSync.V_CORRUPT ? "تنزيل الداتا" : null;
+        boolean allGood = !app.failed && !app.newer && !app.unknown && app.shaOk
+                && feed.result == FeedSync.V_OK;
+        showBanner(first + "\n" + second, button, false, allGood);
         hideBannerSoon(4000);
         if (search != null) search.refresh();
     }

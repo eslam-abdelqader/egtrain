@@ -188,6 +188,26 @@ final class Store {
 
     // ------------------------------------------------------------------ files and prefs
 
+    /** Drops the downloaded payload so the next sync fetches it again from the manifest. */
+    void dropDownloaded() {
+        try {
+            File target = file();
+            if (target != null && target.exists()) target.delete();
+        } catch (Throwable ignored) {
+        }
+    }
+
+    /** The downloaded payload, or null when this install still runs on the bundled baseline. */
+    byte[] downloadedPayload() {
+        try {
+            File target = file();
+            if (target == null || !target.exists()) return null;
+            return new AtomicFile(target).readFully();
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
     private File file() {
         return new File(context.getFilesDir(), "egt_data.json");
     }

@@ -67,6 +67,66 @@ final class FeedSync {
         });
     }
 
+    // ------------------------------------------------------------------ verification
+
+    /** The four answers the update button can give about the timetable. */
+    static final int V_OK = 10;
+    static final int V_NEWER = 11;
+    static final int V_CORRUPT = 12;
+    static final int V_UNKNOWN = 13;
+    static final int V_OFFLINE = 14;
+
+    interface Verify {
+        void done(int state, int serverRev, int localRev);
+    }
+
+    /**
+     * Answers "is the timetable on this device the newest one, and is it intact?" without
+     * changing anything: the manifest is read, its revision compared with the local one, and when
+     * the two match the local payload is hashed and compared with the manifest's own SHA-256.
+     */
+    static void verify(final Store store, final Verify done) {
+        Http.get(bust(FeedSpec.MANIFEST_URL), null, new Http.TaggedCallback() {
+            @Override
+            public void done(int code, String body, String etag) {
+                int state = V_OFFLINE;
+                int serverRev = 0;
+                final int localRev = store.bestRev();
+                if (code == 200) {
+                    try {
+                        FeedSpec.Manifest manifest = FeedSpec.manifest(body);
+                        serverRev = manifest.dataVersion;
+                        if (manifest.dataVersion > localRev) {
+                            state = V_NEWER;
+                        } else if (manifest.dataVersion < localRev) {
+                            state = V_UNKNOWN;
+                        } else {
+                            byte[] local = store.downloadedPayload();
+                            if (local == null) {
+                                // Still on the baseline that ships inside the APK; its integrity
+                                // is the APK signature, not a download.
+                                state = V_OK;
+                            } else {
+                                state = manifest.sha256.equalsIgnoreCase(Verify.sha256(local))
+                                        ? V_OK : V_CORRUPT;
+                            }
+                        }
+                    } catch (Throwable bad) {
+                        state = V_UNKNOWN;
+                    }
+                }
+                final int answer = state;
+                final int rev = serverRev;
+                MAIN.post(new Runnable() {
+                    @Override
+                    public void run() {
+                        done.done(answer, rev, localRev);
+                    }
+                });
+            }
+        });
+    }
+
     private static void download(final Store store, final FeedSpec.Manifest manifest,
                                  final String manifestEtag, final Done done) {
         Http.get(bust(manifest.url), null, new Http.TaggedCallback() {
