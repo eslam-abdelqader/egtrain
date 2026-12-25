@@ -3,3 +3,5 @@ out/
 build-work/
 *.jks
 *.pass
+__pycache__/
+*.pyc
