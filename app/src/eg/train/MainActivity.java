@@ -283,7 +283,7 @@ public class MainActivity extends Activity {
         banner.addView(bannerBar, barParams);
         banner.setVisibility(GONE);
         messages.addView(banner);
-        Theme.margin(banner, this, 16f, 0f, 16f, 0f);
+        Theme.margin(banner, this, 16f, 0f, 16f, 10f);
 
         notifBar = Theme.column(this);
         notifBar.setBackground(Theme.box(Theme.color(Theme.GOLD_BG), Theme.dp(this, 13f),
@@ -705,7 +705,11 @@ public class MainActivity extends Activity {
             hideBannerSoon(3000);
             showBanner(head + " · " + lines, null, false, feed.result == FeedSync.SAME);
         } else {
-            showBanner(head + " · " + lines, null, false, feed.result == FeedSync.SAME);
+            // Up to date: two lines, a tick on each, so the app version and the timetable read as
+            // two separate answers instead of one glued sentence. The tick is a neutral character
+            // at the start of an RTL paragraph, so it sits on the right with the text.
+            showBanner("\u2713 " + head + "\n" + "\u2713 " + lines, null, false,
+                    feed.result == FeedSync.SAME);
         }
         hideBannerSoon(4000);
         if (search != null) search.refresh();
