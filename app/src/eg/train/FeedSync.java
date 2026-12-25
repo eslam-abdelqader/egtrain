@@ -107,7 +107,7 @@ final class FeedSync {
                                 // is the APK signature, not a download.
                                 state = V_OK;
                             } else {
-                                state = manifest.sha256.equalsIgnoreCase(Verify.sha256(local))
+                                state = manifest.sha256.equalsIgnoreCase(eg.train.Verify.sha256(local))
                                         ? V_OK : V_CORRUPT;
                             }
                         }
