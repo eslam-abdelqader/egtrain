@@ -110,6 +110,24 @@ final class Planner {
     }
 
     /**
+     * The day's list as one sequence: trains that run today and trains that do not, in clock
+     * order together. A train that is off today keeps its place in the day — it does not drop to
+     * the end of the list, where it reads as a train after midnight.
+     */
+    static List<Timed> dayList(List<Timed> running, List<Timed> offDay) {
+        List<Timed> all = new ArrayList<Timed>(running.size() + offDay.size());
+        all.addAll(running);
+        all.addAll(offDay);
+        Collections.sort(all, new Comparator<Timed>() {
+            @Override
+            public int compare(Timed a, Timed b) {
+                return Fmt.mins(a.dep) - Fmt.mins(b.dep);
+            }
+        });
+        return all;
+    }
+
+    /**
      * Fastest itinerary with changes, or null when there is none.
      *
      * @param nowMinutes minutes since midnight right now

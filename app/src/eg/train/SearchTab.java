@@ -320,24 +320,25 @@ final class SearchTab extends LinearLayout {
         results.removeAllViews();
         boolean any = false;
         if (!direct.isEmpty()) {
-            for (Planner.Timed timed : direct) {
-                String train = timed.n + ((friday && timed.nf) ? "  ✕" : "");
-                addRow(train, Fmt.ar(timed.dep) + " ← " + Fmt.ar(timed.arr),
-                        Fmt.dur(timed.dep, timed.arr), any, Fmt.daysNote(timed.days, timed.nf));
+            // One list, in clock order: the trains that run today and the ones that do not sit
+            // together, so a train that is off today stays where its departure time puts it.
+            for (Planner.Timed timed : Planner.dayList(direct, offDay)) {
+                addTimedRow(timed, any, friday);
                 any = true;
             }
-        } else if (plan != null && plan.legs.size() >= 2) {
-            for (Planner.Leg leg : plan.legs) {
-                addRow(leg.train, Fmt.disp(leg.from) + " " + Fmt.ar(leg.dep) + " ← "
-                                + Fmt.disp(leg.to) + " " + Fmt.ar(leg.arr),
-                        Fmt.dur(leg.dep, leg.arr), any, Fmt.daysNote(leg.days, leg.nf));
+        } else {
+            if (plan != null && plan.legs.size() >= 2) {
+                for (Planner.Leg leg : plan.legs) {
+                    addRow(leg.train, Fmt.disp(leg.from) + " " + Fmt.ar(leg.dep) + " ← "
+                                    + Fmt.disp(leg.to) + " " + Fmt.ar(leg.arr),
+                            Fmt.dur(leg.dep, leg.arr), any, Fmt.daysNote(leg.days, leg.nf));
+                    any = true;
+                }
+            }
+            for (Planner.Timed timed : offDay) {
+                addTimedRow(timed, any, friday);
                 any = true;
             }
-        }
-        for (Planner.Timed timed : offDay) {
-            addRow(timed.n, Fmt.ar(timed.dep) + " ← " + Fmt.ar(timed.arr),
-                    Fmt.dur(timed.dep, timed.arr), any, Fmt.daysNote(timed.days, timed.nf));
-            any = true;
         }
         if (!any) {
             TextView empty = Theme.tv(activity, "مفيش رحلة مباشرة في البيانات المحفوظة", 13f, Theme.MUTED, 500);
@@ -346,6 +347,13 @@ final class SearchTab extends LinearLayout {
             results.addView(empty);
         }
         results.setVisibility(VISIBLE);
+    }
+
+    /** One train row: number, clock times, duration, and the note for a day it does not run. */
+    private void addTimedRow(Planner.Timed timed, boolean divider, boolean friday) {
+        String train = timed.n + ((friday && timed.nf) ? "  ✕" : "");
+        addRow(train, Fmt.ar(timed.dep) + " ← " + Fmt.ar(timed.arr),
+                Fmt.dur(timed.dep, timed.arr), divider, Fmt.daysNote(timed.days, timed.nf));
     }
 
     private void addRow(String train, String times, String duration, boolean divider, String note) {

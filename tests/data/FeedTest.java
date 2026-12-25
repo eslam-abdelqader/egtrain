@@ -167,6 +167,95 @@ public final class FeedTest {
         check("no unnamed stops", unnamed == 0);
         int stations = FeedSpec.stations(lines).size();
         check("station list is plausible (" + stations + ")", stations > 300 && stations < 2000);
+        dayOrder(lines);
+    }
+
+    /**
+     * The day's list is one list in clock order: a train that is off today keeps its place in the
+     * day instead of dropping to the end of the list.
+     *
+     * Friday, المطريه دقهليه -> المنصوره: eight trains, and 204 at 05:55 does not run on Friday. It
+     * has to stay second, between 202 at 05:00 and 206 at 06:45, carrying its Friday note.
+     */
+    static void dayOrder(List<Model.Line> lines) {
+        List<Planner.Timed> friday = Planner.dayList(
+                Planner.direct(lines, "المطريه دقهليه", "المنصوره", 5, 1),
+                Planner.offDay(lines, "المطريه دقهليه", "المنصوره", 5, 1));
+        check("friday list keeps all eight trains", friday.size() == 8);
+        check("friday list is in clock order", ascending(friday));
+        check("friday list starts with 202 at 05:00",
+                friday.size() > 0 && "202".equals(friday.get(0).n) && "05:00".equals(friday.get(0).dep));
+        check("204 stays second at 05:55, not at the end",
+                friday.size() > 2 && "204".equals(friday.get(1).n) && "05:55".equals(friday.get(1).dep));
+        check("206 follows 204 at 06:45",
+                friday.size() > 2 && "206".equals(friday.get(2).n) && "06:45".equals(friday.get(2).dep));
+        check("204 still carries the Friday flag", friday.size() > 2 && friday.get(1).nf);
+        check("204 is marked as off on Friday",
+                friday.size() > 2 && !Model.runsOn(friday.get(1).days, friday.get(1).nf, 5));
+        check("204 shows the Friday note", friday.size() > 2
+                && "مش شغال يوم الجمعة".equals(Fmt.daysNote(friday.get(1).days, friday.get(1).nf)));
+
+        List<Planner.Timed> monday = Planner.dayList(
+                Planner.direct(lines, "المطريه دقهليه", "المنصوره", 1, 1),
+                Planner.offDay(lines, "المطريه دقهليه", "المنصوره", 1, 1));
+        check("monday list has eight trains", monday.size() == 8);
+        check("monday list is in clock order", ascending(monday));
+        check("monday list keeps the same order as Friday", sameOrder(friday, monday));
+        check("204 runs on Monday, so it carries no mark",
+                monday.size() > 1 && Model.runsOn(monday.get(1).days, monday.get(1).nf, 1));
+        check("no train is off-day on Monday",
+                Planner.offDay(lines, "المطريه دقهليه", "المنصوره", 1, 1).isEmpty());
+
+        // Every station pair that has two or more Friday-flagged trains: all of them stay listed
+        // on Friday, in clock order, each in its own time position.
+        java.util.Map<String, java.util.List<String>> flagged =
+                new java.util.HashMap<String, java.util.List<String>>();
+        for (Model.Line line : lines) {
+            Model.Train train = line.trains.get(0);
+            if (!train.nf) continue;
+            String key = Fmt.norm(Fmt.disp(line.from)) + "|" + Fmt.norm(Fmt.disp(line.to));
+            java.util.List<String> numbers = flagged.get(key);
+            if (numbers == null) {
+                numbers = new java.util.ArrayList<String>();
+                flagged.put(key, numbers);
+            }
+            numbers.add(train.n);
+        }
+        int multiPairs = 0;
+        boolean allOrdered = true;
+        for (java.util.Map.Entry<String, java.util.List<String>> entry : flagged.entrySet()) {
+            if (entry.getValue().size() < 2) continue;
+            multiPairs++;
+            String[] pair = entry.getKey().split("\\|");
+            List<Planner.Timed> day = Planner.dayList(
+                    Planner.direct(lines, pair[0], pair[1], 5, 1),
+                    Planner.offDay(lines, pair[0], pair[1], 5, 1));
+            if (!ascending(day)) allOrdered = false;
+            for (String number : entry.getValue()) {
+                boolean present = false;
+                for (Planner.Timed timed : day) {
+                    if (timed.n.equals(number) && timed.nf) present = true;
+                }
+                check("flagged train " + number + " is still listed on Friday", present);
+            }
+        }
+        check("a pair with two or more flagged trains exists", multiPairs > 0);
+        check("every such pair is in clock order", allOrdered);
+    }
+
+    static boolean ascending(List<Planner.Timed> day) {
+        for (int i = 1; i < day.size(); i++) {
+            if (Fmt.mins(day.get(i).dep) < Fmt.mins(day.get(i - 1).dep)) return false;
+        }
+        return true;
+    }
+
+    static boolean sameOrder(List<Planner.Timed> a, List<Planner.Timed> b) {
+        if (a.size() != b.size()) return false;
+        for (int i = 0; i < a.size(); i++) {
+            if (!a.get(i).n.equals(b.get(i).n)) return false;
+        }
+        return true;
     }
 
     // ------------------------------------------------------------------ helpers
