@@ -676,41 +676,50 @@ public class MainActivity extends Activity {
 
     private void finishCheck(Check app, Check feed) {
         String version = myVersion();
-        String head;
-        if (app.failed) {
-            head = "مش قادر أتحقق من نسخة التطبيق";
-        } else if (app.newer) {
-            head = "في نسخة جديدة: " + app.name + " · نسختك " + version;
+        boolean feedFailed = feed.result == FeedSync.FAILED || feed.result < 0;
+
+        // Two independent answers, never one sentence: the app's version and the timetable's.
+        String first;
+        if (app.newer) {
+            first = "فيه تحديث للتطبيق: " + app.name + " · نسختك " + version;
+        } else if (app.failed) {
+            first = "مفيش اتصال — مش قادر أتأكد من نسخة التطبيق";
+        } else if (app.skipped) {
+            first = "نسخة التطبيق مش بتتفحص في البناء ده";
         } else {
-            head = "التطبيق محدّث لآخر نسخة (" + version + ")";
+            first = "\u2713 التطبيق محدّث لآخر نسخة (" + version + ")";
         }
-        String lines;
+
+        String second;
         if (feed.result == FeedSync.UPDATED) {
-            lines = "اتحدّثت الجداول: " + feed.lines + " خط"
+            second = "\u2713 اتحدّثت الجداول: " + feed.lines + " خط"
                     + (feed.changes > 0 ? " · " + feed.changes + " تغيير" : " · مفيش تغييرات");
         } else if (feed.result == FeedSync.SAME) {
-            lines = "الخطوط على آخر نسخة";
+            second = "\u2713 الخطوط على آخر نسخة";
+        } else if (feedFailed) {
+            second = "مفيش اتصال — مش قادر أتأكد من الخطوط";
         } else {
-            lines = "الخطوط زي ما هي";
+            second = "الخطوط زي ما هي";
         }
-        if (app.skipped) {
-            showBanner(lines, null, false, feed.result == FeedSync.SAME);
-        } else if (app.newer) {
+
+        if (app.newer) {
             pendingUrl = app.url;
             pendingSha = app.sha;
             bannerAction = ACT_DOWNLOAD;
-            showBanner(head + " · " + lines, "تحديث", false, false);
-        } else if (app.failed && feed.result != FeedSync.UPDATED && feed.result != FeedSync.SAME) {
-            showBanner("مش قادر أتحقق دلوقتي. جرّب تاني.", null, true, false);
-            hideBannerSoon(3000);
-            showBanner(head + " · " + lines, null, false, feed.result == FeedSync.SAME);
-        } else {
-            // Up to date: two lines, a tick on each, so the app version and the timetable read as
-            // two separate answers instead of one glued sentence. The tick is a neutral character
-            // at the start of an RTL paragraph, so it sits on the right with the text.
-            showBanner("\u2713 " + head + "\n" + "\u2713 " + lines, null, false,
-                    feed.result == FeedSync.SAME);
         }
+
+        if (app.failed && feedFailed) {
+            // Nothing reached the network: say exactly that and nothing else.
+            bannerAction = ACT_NONE;
+            showBanner("مفيش اتصال", null, true, false);
+            hideBannerSoon(3000);
+            if (search != null) search.refresh();
+            return;
+        }
+
+        boolean allGood = !app.failed && !app.newer && !app.skipped
+                && (feed.result == FeedSync.SAME || feed.result == FeedSync.UPDATED);
+        showBanner(first + "\n" + second, app.newer ? "تحديث" : null, false, allGood);
         hideBannerSoon(4000);
         if (search != null) search.refresh();
     }
