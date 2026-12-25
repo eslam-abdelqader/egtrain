@@ -76,3 +76,24 @@ the grid page through a signed-in browser lease; it takes the lease id from
 `ENR_LEASE` (or `/tmp/leaseU.txt`) and the tab from `SW_TAB` (or
 `/tmp/tab1.txt`), and appends its readings to `ENR_OUT` (default
 `/tmp/verify.jsonl`).
+
+## Station names
+
+`stations_map.json` keeps the ENR site's own names, untouched. Two of them look
+alike but are different stations there: `المطريه` (id 606534779596177499) and
+`المطريه دقهليه` (id 606535390282645562); `العصافره` (id 606535385199149118)
+and `العصافره دقهليه` (id 606535390282645561).
+
+What the app shows is decided by `station-display-aliases.tsv`: display name,
+tab, then the site's name for the same station. On 2026-12-26 the app owner
+asked for the `دقهليه` suffix to be dropped, so the published data says
+`المطريه` and `العصافره` while the harvester still queries the دقهليه station
+ids through the alias. `harvest_enr.py` resolves a pair name through the alias
+file whenever the name is not a key in `stations_map.json`.
+
+Consequences to keep in mind:
+
+- rev 68 still carries the old names. Any merge against rev 68 has to apply
+  this rename first, or the old name comes back as a second line.
+- If the Cairo `المطريه` or the Alexandria `العصافره` ever enters the data, the
+  two will share a display name and one of them will need another name.
