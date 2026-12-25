@@ -47,7 +47,7 @@ final class Stats {
 
     // ------------------------------------------------------------------ lifecycle events
 
-    /** App opened: counter hits, the install event once, and the governorate lookup. */
+    /** App opened: counter hits, the install event once, and the network-region lookup. */
     static void ping(final Context context) {
         new Thread(new Runnable() {
             @Override
@@ -172,43 +172,71 @@ final class Stats {
         }
     }
 
+    /**
+     * The governorate the phone itself reported, or "". Read from its own key: an older build
+     * stored an IP-derived region under "gov", and that value must never be reused as a place.
+     */
     static String gov(Context context) {
         try {
-            return context.getSharedPreferences(PREFS, 0).getString("gov", "");
+            return context.getSharedPreferences(PREFS, 0).getString("gov_name", "");
         } catch (Throwable ignored) {
             return "";
         }
     }
 
-    /** Asks a free geo-IP service for the governorate once, then counts it. */
+    /**
+     * Names the governorate from the position the phone already knows, and counts it.
+     *
+     * <p>Only a last known position is read: the app never asks for a new fix for statistics, and
+     * never asks for the location permission here. If the user has not already allowed location
+     * for the trip feature, there is no position, and then there is no governorate at all - the
+     * row goes out without one. Nothing is guessed and no service is asked.
+     */
     private static void lookupGovernorate(final Context context) {
         new Thread(new Runnable() {
             @Override
             public void run() {
-                HttpURLConnection connection = null;
                 try {
-                    connection = (HttpURLConnection) new URL("https://ipwho.is/").openConnection();
-                    connection.setConnectTimeout(2500);
-                    connection.setReadTimeout(2500);
-                    connection.setUseCaches(false);
-                    connection.setRequestProperty("User-Agent", USER_AGENT);
-                    if (connection.getResponseCode() != 200) return;
-                    String body = Http.readAll(connection.getInputStream());
-                    JSONObject json = new JSONObject(body);
-                    if (!json.optBoolean("success", false)) return;
-                    String region = json.optString("region", "").trim();
-                    if (region.length() == 0) return;
-                    context.getSharedPreferences(PREFS, 0).edit().putString("gov", region).apply();
-                    send(COUNTER + "p=%2Fgov%2F" + slug(region) + "&t=gov");
+                    SharedPreferences prefs = context.getSharedPreferences(PREFS, 0);
+                    prefs.edit().remove("gov").apply();
+                    String known = gov(context);
+                    if (known.length() == 0) {
+                        int granted;
+                        try {
+                            granted = context.checkSelfPermission(
+                                    android.Manifest.permission.ACCESS_COARSE_LOCATION);
+                        } catch (Throwable tooOld) {
+                            granted = -1;
+                        }
+                        if (granted != android.content.pm.PackageManager.PERMISSION_GRANTED) return;
+                        android.location.LocationManager manager =
+                                (android.location.LocationManager) context.getSystemService(
+                                        Context.LOCATION_SERVICE);
+                        if (manager == null) return;
+                        android.location.Location best = null;
+                        String[] providers = new String[]{
+                                android.location.LocationManager.GPS_PROVIDER,
+                                android.location.LocationManager.NETWORK_PROVIDER,
+                                android.location.LocationManager.PASSIVE_PROVIDER};
+                        for (int i = 0; i < providers.length; i++) {
+                            android.location.Location location;
+                            try {
+                                location = manager.getLastKnownLocation(providers[i]);
+                            } catch (Throwable denied) {
+                                location = null;
+                            }
+                            if (location != null && (best == null || location.getTime() > best.getTime())) {
+                                best = location;
+                            }
+                        }
+                        if (best == null) return;
+                        known = Geo.governorateFor(best.getLatitude(), best.getLongitude());
+                        if (known.length() == 0) return;
+                        prefs.edit().putString("gov_name", known).apply();
+                        send(COUNTER + "p=%2Fgov%2F" + encode(known) + "&t=gov");
+                    }
                     deviceHit(context);
                 } catch (Throwable ignored) {
-                } finally {
-                    if (connection != null) {
-                        try {
-                            connection.disconnect();
-                        } catch (Throwable ignored) {
-                        }
-                    }
                 }
             }
         }).start();
@@ -231,9 +259,10 @@ final class Stats {
     }
 
     /**
-     * One counter hit per device per day: {@code /dev/<id>/<model>/<governorate>}. One row per
-     * device, so the owner can count devices per day or month and read the model and governorate
-     * off the same row. Skipped when it already ran today.
+     * One counter hit per device per day: {@code /dev/<id>/<model>}. One row per device, so the
+     * owner can count devices per day or month and read the model off the same row. No place is
+     * written here: the IP region is counted separately, under its own name. Skipped when it
+     * already ran today.
      */
     static void deviceHit(final Context context) {
         new Thread(new Runnable() {
@@ -245,8 +274,6 @@ final class Stats {
                             .format(new java.util.Date());
                     if (today.equals(prefs.getString("dev_day", ""))) return;
                     String path = "%2Fdev%2F" + deviceId(context) + "%2F" + model();
-                    String governorate = gov(context);
-                    if (governorate.length() > 0) path = path + "%2F" + encode(slug(governorate));
                     prefs.edit().putString("dev_day", today).apply();
                     send(COUNTER + "p=" + path + "&t=dev");
                 } catch (Throwable ignored) {
