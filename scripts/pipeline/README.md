@@ -126,3 +126,18 @@ instead of disappearing.
 
 `days` is additive: the current app ignores fields it does not read, so
 publishing data with `days` is safe before any app change.
+
+## When a day can be read
+
+Two rules, both measured on the grid (2026-12-26):
+
+1. **Read tomorrow, never today.** The grid drops trains that have already left.
+   A read of 26-12 at 06:13 gave 47 rows for القاهره>طنطا against 52 in the data,
+   and the first row was the 06:20 train: everything before it was gone.
+2. **Do not read further than tomorrow.** A read of 02-01 (seven days out) gave
+   40 rows for the same pair against 47 for the same weekday read near-term, and
+   local services came back empty on that horizon entirely.
+
+So a week of `days` is collected one day at a time: each day, read the date that
+is tomorrow, and the window rolls forward. The Friday column came from the
+23-24 December sweep for 25-12, which was read before that day began.
