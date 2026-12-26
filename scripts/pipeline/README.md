@@ -97,3 +97,32 @@ Consequences to keep in mind:
   this rename first, or the old name comes back as a second line.
 - If the Cairo `المطريه` or the Alexandria `العصافره` ever enters the data, the
   two will share a display name and one of them will need another name.
+
+## Daily change check (approved 2026-12-26)
+
+The ENR grid refuses past dates: asking for a date before today returns
+"لا توجد رحلات" even when that day had trains. So the check reads a future date
+and compares the same weekday against itself:
+
+```bash
+DATE=$(date -d '+7 days' +%d-%m-%Y)
+python3 harvest_enr.py "$DATE" "القاهره>الاسكندريه"
+```
+
+Compare with `daily_baseline.json`, keyed by weekday. The first measurement for
+a weekday sets its baseline (Saturday: 36 trips on 02-01-2027). Same count:
+nothing to do. Different: find out why before touching the data.
+
+A fixed date cannot be used for this: it stops being future after one day.
+
+## Why a rebuild needs a week, not a day
+
+The grid is day-specific. A single-day sweep silently drops every train that
+does not run that day - a Friday sweep lost 125 trains in rev 70 - and it cannot
+tell a train that runs daily from one that runs on Saturdays only. The fix is
+seven sweeps, one per weekday, plus a `days` field per run built from those
+seven readings, so a train that skips Friday is recorded as skipping Friday
+instead of disappearing.
+
+`days` is additive: the current app ignores fields it does not read, so
+publishing data with `days` is safe before any app change.
