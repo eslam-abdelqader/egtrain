@@ -90,13 +90,19 @@ PG_CONF=$PWD/fcm/r8-match.pro \
   {"versionCode":97,"versionName":"1.9.12","url":"https://github.com/.../releases/download/vX/EG.Train-X.apk","sha256":"..."}
   ```
 - المقارنة **رقمية على `versionCode`** (`MainActivity.checkUpdate`)، مش على `versionName`.
-- release كل نسخة: أصلين — `EG.Train-<version>.apk` و`EG.Train-latest.apk` (نفس الملف).
+- **خطوات النشر** (بالترتيب، وكل خطوة إلزامية):
+  1. اعمل release جديد بالـtag `v<version>` وارفع عليه الـAPK بالأصل `EG.Train-<version>.apk`.
+  2. ارفع **نفس الملف** تاني على نفس الـrelease بالأصل `EG.Train-latest.apk` — زر التحميل على الموقع (egtrain.pages.dev) بيشاور على `releases/latest/download/EG.Train-latest.apk`، فلو الأصل ده ناقص الزر بيرجّع 404.
+  3. حدّث `version.json` في main (versionCode وversionName وurl وsha256).
 - **آخر نسخة بس تفضل على GitHub** (قاعدة إسلام)، والاستثناء الوحيد `v1.9.7` المرجعي،
   ومعاه release الـ`data` (بتاع ملف المواعيد، التطبيق مش بيقراه).
 - **الرجوع (rollback)**: رجّع `version.json` للنسخة القديمة **وامسح الـrelease** كمان —
   لأن `raw.githubusercontent` بيفضل يخدم النسخة القديمة دقايق بعد التعديل (كاش CDN)،
   فمسح الـrelease هو اللي يقفل التنزيل فورًا. اتأكد بعدها إن لينك النسخة الملغية بيرجّع 404.
-- **بعد كل نشر**: نزّل الـAPK من اللينك اللي جوّه `version.json` نفسه، وقارن الحجم والـsha256.
+- **بعد كل نشر — فحص إلزامي**: اللينكين دول الاتنين لازم يرجعوا **200**، والملف اللي بينزل حجمه و`sha256` بتوعه مطابقين لـ`version.json`:
+  - `https://github.com/eslam-abdelqader/egtrain/releases/latest/download/EG.Train-latest.apk`
+  - `https://github.com/eslam-abdelqader/egtrain/releases/download/v<version>/EG.Train-<version>.apk`
+  لو أي واحد فيهم رجّع غير 200، أو الحجم أو الـsha مختلف، النشر **فاشل**: متعلنش النسخة ومتقولش إنها اتنشرت لحد ما يتصلح. فحص لينك `version.json` لوحده مش كفاية — الأصل التاني ممكن يكون ناقص والفحص يعدي، وده اللي حصل في `v1.9.27`.
 
 ---
 
