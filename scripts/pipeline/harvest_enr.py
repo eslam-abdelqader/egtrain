@@ -36,7 +36,9 @@ return "ROWS:"+JSON.stringify({rows:out,pages:pages,sel:sel});'''
 CLICK='''const t="%s";const as=Array.from(document.querySelectorAll("a")).filter(a=>/Page\\$\\d+/.test((a.getAttribute("href")||"")+(a.getAttribute("onclick")||"")));
 let a=as.find(x=>(x.innerText||"").trim()===t); if(!a){const n=parseInt(t,10); a=as.find(x=>{const h=(x.getAttribute("href")||"")+(x.getAttribute("onclick")||""); const m=h.match(/Page\\$(\\d+)/); return m&&parseInt(m[1],10)===n;});} if(!a) return "NOLINK"; a.click(); return "PBOK";'''
 def readpair(dep,arr):
-    da=sm.get(dep) or sm.get(alias.get(dep,'')); db=sm.get(arr) or sm.get(alias.get(arr,''))
+    # the display alias wins: our «المطريه» is the site's «المطريه دقهليه», and the
+    # site also has a different station that is called «المطريه» itself
+    da=sm.get(alias.get(dep,dep)) or sm.get(dep); db=sm.get(alias.get(arr,arr)) or sm.get(arr)
     if not da or not db: return {"pair":dep+">"+arr,"error":"station_id_missing"}
     subprocess.run(['tools','cloud_browser','navigate','--lease-id',L,'--tab-id',T,'--url','https://www.enr.gov.eg/Ar/TrainSchedule.aspx','--wait-until','domcontentloaded','--json'],capture_output=True,text=True)
     time.sleep(11)
