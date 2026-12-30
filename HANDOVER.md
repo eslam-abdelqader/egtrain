@@ -70,6 +70,44 @@ PG_CONF=$PWD/fcm/r8-match.pro \
   جواه `ks.jks` + `ks.pass` + `key.pass`.
 - **كلمة السر مش في الريبو**: محفوظة في خزنة إنستنكت باسم `EG.Train signing key backup`.
   سحبها للأجنت: `tools vault write-file --key password --name "EG.Train signing key backup" --return-channel app_chat`.
+
+### إزاي توقّع نسخة (الطريق المجرّب — ٣٠ ديسمبر ٢٠٢٦)
+
+البند ده **معلّم `sandbox_access: true`** في الخزنة، يعني `vault write-file` بيشتغل من غير موافقة
+إضافية وبينسخ الباسورد في ملف خاص (mode 0600) وبيرجّع مساره بس — القيمة نفسها ما بتظهرش للأجنت.
+الخطوات اللي اتجربت ونجحت:
+
+```bash
+VP=$(tools vault write-file --key password --name "EG.Train signing key backup" \
+      --return-channel app_chat --json | jq -r .path)
+openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 \
+  -in signing/egtrain-signing.tar.gz.enc -out /tmp/sig/signing.tar.gz -pass file:"$VP"
+tar xzf /tmp/sig/signing.tar.gz        # ks.jks  ks.pass  key.pass
+apksigner sign --ks ks.jks --ks-key-alias egt \
+  --ks-pass file:ks.pass --key-pass file:key.pass --out out.apk aligned.apk
+rm -rf /tmp/sig "$(dirname "$VP")"     # امسح الملف المفكوك ونسخة الخزنة بعد التوقيع
+```
+
+التحقق: `keytool -list -v -keystore ks.jks -storepass:file ks.pass` لازم يطلع
+`Alias name: egt` · `Owner: CN=EG.Train` · `SHA256: 8A:0D:…:B7:A1` (اتأكدت ٣٠ ديسمبر ٢٠٢٦).
+
+**قواعد غير قابلة للكسر:** الباسورد أو الـkeystore ما يتطبعوش ولا يتكتبوا في أي log أو رسالة أو
+commit؛ تمرير الباسورد بـ`-pass file:` مش في الأمر نفسه؛ الملفات المفكوكة تتمسح بعد التوقيع.
+
+### حالة الإصدار (مهم لأي وكيل جاي)
+
+- **آخر APK اتصدر هو ١.٩.٢٧ (٢٦ ديسمبر ٢٠٢٦).** مفيش نسخة اتصدرت بعده.
+- **١.٩.٢٨ (إصلاح إحصاء Firebase) موجود كباتش بس** — اتطبق واتفحص واتبنى كـAPK غير موقّع،
+  ومستني التوقيع والنشر. اللي وقّف الشغل مش المفتاح (المفتاح شغال — شوف فوق)، اللي وقفه قرار
+  إن الإصلاح يتنشر مع إصدار البيانات في ٢ يناير.
+- **عطلين مستقلين كانوا بيمنعوا الإحصاء** في ١.٩.٢٧، واتصلحوا في الباتش ده:
+  1. مانيفست مفيش فيه `FirebaseInitProvider`، فالـ`FirebaseApp` ما كانش بيتعمل عند فتح التطبيق،
+     والـAnalytics SDK ما كانش بيتبني أصلاً (كل حدث كان بيتبلع في `catch`).
+  2. R8 غيّر أسماء `AppMeasurementReceiver/Service/JobService` رغم إن المانيفست بيهم بالاسم،
+     فجدولة رفع الأحداث كانت ميتة.
+  البوابة الجديدة في `scripts/verify-apk.sh` بتمنع تكرار الاتنين (شوف `BUILD-CONFIG.md`).
+- **مكتبات Firebase مش في الريبو.** أي بناء لازم يستخدم نفس مجموعة ١.٩.٢٧؛ بناء بمجموعة ناقصة
+  بيطلع APK بيشتغل عادي لكن الأحداث بتتسجل محليًا وعمرها ما تترفع (البوابة بتوقف البناء ده).
 - بصمة الشهادة: `8A:0D:A2:AB:FF:A7:F8:DD:C9:B9:2A:C5:22:C3:56:66:9A:F4:DE:95:9E:C2:B9:6C:17:07:E7:F6:86:E0:B7:A1`
   (`CN=EG.Train`، صلاحية لحد ٢٠٥٤).
 - **قاعدة مطلقة:** الـkeystore أو باسورداته أو كلمة سر التشفير ما يظهروش في أي ملف غير مشفّر،
@@ -174,7 +212,10 @@ Accessibility، وبرضو اتقفل — والمرجعي ١.٩.٧ نفسه ك�
 - `ApkProvider` (authority `eg.train.apk`) موجود من ١.٩.١٦: بيقدّم الملف المتحقق منه للمثبّت
   بـ`ACTION_VIEW` + `application/vnd.android.package-archive` + `grantUriPermissions`.
   التطبيق نفسه ما بيثبّتش حاجة (مفيش `ACTION_INSTALL_PACKAGE` ولا `canRequestPackageInstalls`).
-- Firebase: مشروع `eg-train` (FCM للإشعارات + Measurement Protocol للإحصاء).
+- Firebase: مشروع `eg-train` (FCM للإشعارات + Firebase Analytics SDK للإحصاء، من ١.٩.٢٨).
+  `FirebaseInitProvider` **لازم** يفضل معلن في المانيفست (مفيش manifest merger): من غيره مفيش
+  `FirebaseApp` بيتعمل عند فتح التطبيق، فالـSDK ما بيتبنيش، والأحداث التلقائية اللي GA4 بيعد
+  بيها المستخدمين (`first_open` · `session_start` · `user_engagement`) ما بتتبعتش خالص.
 - GoatCounter: `https://egtrain.goatcounter.com/count` بمسارات `/open/<version>-a<sdk>`،
   `/install`، `/model/…`، `/search/…`، `/session/…`، `/gov/…`.
 - التحديث (من ١.٩.١٩، **مقفول**): `UpdateCheck` بيقرأ `version.json` → `ApkInstall` **بيستريم الـAPK

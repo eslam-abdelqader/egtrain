@@ -52,10 +52,26 @@ REQUIRED = [
     'com/google/firebase/provider/FirebaseInitProvider',
     'com/google/firebase/iid/FirebaseInstanceIdReceiver',
     'com/google/firebase/messaging/FirebaseMessagingService',
+    # Firebase Analytics: the registrar and the three classes AndroidManifest.xml names.
+    # Without them the SDK is never created and every event is dropped silently.
+    'com/google/firebase/analytics/FirebaseAnalytics',
+    'com/google/firebase/analytics/connector/internal/AnalyticsConnectorRegistrar',
+    'com/google/android/gms/measurement/AppMeasurementReceiver',
+    'com/google/android/gms/measurement/AppMeasurementService',
+    'com/google/android/gms/measurement/AppMeasurementJobService',
     'eg/train/MainActivity', 'eg/train/UpdateJob',
     'eg/train/TripService', 'eg/train/Fcm', 'eg/train/WidgetConfig',
     'eg/train/WidgetSmall', 'eg/train/WidgetMedium', 'eg/train/WidgetLarge',
 ]
+# A build can have every analytics class and still never upload a single event, because the
+# measurement library hands its payloads to the datatransport runtime: without it the SDK logs
+# events into a queue that nothing drains. 1.9.27 carries 249 datatransport classes and 40
+# cloudmessaging ones; a build assembled from a short library list came out with 6 and 3.
+# Keep the floors far below the real counts so ordinary shrinking never trips them.
+MIN_PREFIX = {
+    'com/google/android/datatransport/': 100,
+    'com/google/android/gms/cloudmessaging/': 20,
+}
 def load(p):
     raw = open(p, 'rb').read()
     txt = raw.decode('latin-1')
@@ -69,6 +85,16 @@ print('accessibility refs: new %d, reference %d (limit 5)' % (new_acc, ref_acc))
 missing = [c for c in REQUIRED if c not in new_c]
 if missing:
     print('BUILD STOPPED: required classes missing from the dex: %s' % ', '.join(missing), file=sys.stderr)
+    raise SystemExit(1)
+short = []
+for prefix, floor in MIN_PREFIX.items():
+    have = sum(1 for c in new_c if c.startswith(prefix))
+    if have < floor:
+        short.append('%s %d < %d' % (prefix, have, floor))
+if short:
+    print('BUILD STOPPED: the Firebase upload path is missing (%s); the analytics SDK would '
+          'queue events and never send them. Build with the full FCM_LIB set from '
+          'BUILD-CONFIG.md.' % '; '.join(short), file=sys.stderr)
     raise SystemExit(1)
 if new_acc > 5:
     print('BUILD STOPPED: accessibility API references %d > 5 (Play Protect risk)' % new_acc, file=sys.stderr)

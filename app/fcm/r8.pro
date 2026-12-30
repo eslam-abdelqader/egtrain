@@ -34,6 +34,22 @@
 -keep class com.google.firebase.iid.FirebaseInstanceIdReceiver { *; }
 -dontwarn com.google.firebase.**
 
+# ---- Firebase Analytics ----
+# AndroidManifest.xml names these four classes by hand (the component registrar and the
+# receiver / two services the measurement library ships in its own manifest). R8 cannot read
+# the manifest, so without these the analytics SDK is never created and every event is
+# dropped with "analytics library is missing" - silently, because the app swallows it.
+-keep class com.google.firebase.analytics.FirebaseAnalytics { *; }
+-keep class com.google.firebase.analytics.connector.internal.AnalyticsConnectorRegistrar { *; }
+-keep class com.google.android.gms.measurement.AppMeasurementReceiver { *; }
+-keep class com.google.android.gms.measurement.AppMeasurementService { *; }
+-keep class com.google.android.gms.measurement.AppMeasurementJobService { *; }
+
+# The measurement library looks its own classes up by name at runtime, so keep the names
+# (shrinking is still allowed, renaming is not).
+-keepnames class com.google.firebase.analytics.** { *; }
+-keepnames class com.google.android.gms.measurement.** { *; }
+
 
 # Android instantiates these from AndroidManifest.xml / Firebase discovery by
 # name; R8 never sees the manifest, so keep them explicitly. Without this the

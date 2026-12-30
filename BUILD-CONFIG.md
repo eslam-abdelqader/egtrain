@@ -177,3 +177,26 @@ authority `eg.train.apk`، `grantUriPermissions`، ومنع أي رمز تثبي
 
 **الرجوع عن القفل ده ممنوع من غير موافقته**، حتى لو الحاجة شكلها تحسين: التنزيل على مجلد
 التنزيلات اتجرّب واترفض (١.٩.١٤ و١.٩.١٥)، والتنزيل الداخلي هو اللي طلبه من الأول.
+
+---
+
+## مسار إحصاء Firebase — بوابة جديدة (٣٠ ديسمبر ٢٠٢٦)
+
+الإحصاء مش بيكتمل بوجود كلاسات الـanalytics وبس: المكتبة بتسلّم الأحداث لـdatatransport runtime،
+واللي بيجدول الرفع بيستخدم مكوّنات `AppMeasurement*` اللي المانيفست بيسميها بالاسم.
+
+| القياس | ١.٩.٢٧ المنشورة | بناء بمكتبات ناقصة (٣٠ ديسمبر) | الحد الأدنى في البوابة |
+|---|---|---|---|
+| `com/google/android/datatransport/` | ٢٤٩ | ٦ | ١٠٠ |
+| `com/google/android/gms/cloudmessaging/` | ٤٠ | ٣ | ٢٠ |
+| `com/google/android/gms/measurement/AppMeasurementReceiver/Service/JobService` | **ناقصة (R8 غيّر أسماءها)** | موجودة (بعد قواعد r8.pro الجديدة) | مطلوبة بالاسم |
+
+- **١.٩.٢٧ ناقصة التلاتة `AppMeasurement*` بالاسم** رغم إن المانيفست بيعملها declare: R8 مش شايف
+  المانيفست، ومفيش كانت قاعدة keep ليهم. يعني حتى لو الـSDK اتبنى، مكوّنات الرفع مكانتش هتشتغل.
+  القواعد الجديدة في `app/fcm/r8.pro` بتحفظهم.
+- `scripts/verify-apk.sh` بقى بيوقف البناء لو أي كلاس من دول ناقص بالاسم، أو لو عدد كلاسات
+  `datatransport` / `cloudmessaging` أقل من الحد الأدنى — عشان بناء بمكتبات Firebase ناقصة
+  ما يعدّيش ويطلع نسخة "شكلها شغالة" ومفيش حدث واحد بيوصل.
+- أي بناء للنشر لازم يستخدم نفس مجموعة مكتبات ١.٩.٢٧: قائمة ١.٩.١٠ اللي فوق + `firebase-analytics`
+  و`play-services-measurement` و`play-services-measurement-api` و`play-services-measurement-sdk`
+  و`play-services-measurement-base` و`play-services-measurement-sdk-api` و`firebase-measurement-connector`.
