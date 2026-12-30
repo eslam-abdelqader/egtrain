@@ -1,1 +1,14 @@
-{"dataVersion":73,"url":"https://raw.githubusercontent.com/eslam-abdelqader/egtrain/refs/heads/main/data.json","sha256":"e37a8f0fca9abf063397b3fd92aea4ddd7f276cb8d50fd4d2acc2421c7f1a4bb","bytes":1005270,"generatedAt":"2026-12-28T06:30:16Z","runs":1350,"lines":405}
+{
+ "dataVersion": 73,
+ "url": "https://github.com/eslam-abdelqader/egtrain/releases/download/data/egtrain-data-73.json",
+ "sha256": "2f5182c556ead073af33bd676d7aadb1600577d8d3e03b4cc9baab0ba41998d4",
+ "bytes": 1125495,
+ "generatedAt": "2026-12-30T12:42:00Z",
+ "runs": 1350,
+ "withStops": 865,
+ "withoutStops": 485,
+ "trains": 770,
+ "lines": 405,
+ "fridayFlags": 14,
+ "daysArrays": 0
+}
