@@ -86,6 +86,19 @@
             android:exported="false"
             android:grantUriPermissions="true" />
 
+        <!-- Firebase's own initialiser. This build has no manifest merger, so the provider
+             firebase-common declares for itself has to be written here by hand. Without it
+             nothing creates the default FirebaseApp at start-up, and the Analytics SDK is never
+             built: it then records none of the automatic events GA4 counts users with
+             (first_open, session_start, user_engagement), and every custom event is dropped.
+             The values it needs are the google_app_id / google_api_key / gcm_defaultSenderId /
+             project_id strings in res/values/strings.xml. -->
+        <provider
+            android:name="com.google.firebase.provider.FirebaseInitProvider"
+            android:authorities="eg.train.firebaseinitprovider"
+            android:exported="false"
+            android:initOrder="100" />
+
         <service
             android:name=".UpdateJob"
             android:exported="false"
@@ -146,7 +159,9 @@
             </intent-filter>
         </service>
         <!-- Analytics: the three components the measurement library declares in its own
-             manifest. This build has no manifest merger, so they are written here by hand. -->
+             manifest. This build has no manifest merger, so they are written here by hand.
+             The registrar above (AnalyticsConnectorRegistrar) and these three are named by
+             class name only here, so app/fcm/r8.pro keeps them whole. -->
         <receiver
             android:name="com.google.android.gms.measurement.AppMeasurementReceiver"
             android:enabled="true"

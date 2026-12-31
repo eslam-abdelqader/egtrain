@@ -52,10 +52,26 @@ REQUIRED = [
     'com/google/firebase/provider/FirebaseInitProvider',
     'com/google/firebase/iid/FirebaseInstanceIdReceiver',
     'com/google/firebase/messaging/FirebaseMessagingService',
+    # Firebase Analytics: the registrar and the three classes AndroidManifest.xml names.
+    # Without them the SDK is never created and every event is dropped silently.
+    'com/google/firebase/analytics/FirebaseAnalytics',
+    'com/google/firebase/analytics/connector/internal/AnalyticsConnectorRegistrar',
+    'com/google/android/gms/measurement/AppMeasurementReceiver',
+    'com/google/android/gms/measurement/AppMeasurementService',
+    'com/google/android/gms/measurement/AppMeasurementJobService',
     'eg/train/MainActivity', 'eg/train/UpdateJob',
     'eg/train/TripService', 'eg/train/Fcm', 'eg/train/WidgetConfig',
     'eg/train/WidgetSmall', 'eg/train/WidgetMedium', 'eg/train/WidgetLarge',
 ]
+# A build can have every analytics class and still never upload a single event, because the
+# measurement library hands its payloads to the datatransport runtime: without it the SDK logs
+# events into a queue that nothing drains. 1.9.27 carries 249 datatransport classes and 40
+# cloudmessaging ones; a build assembled from a short library list came out with 6 and 3.
+# Keep the floors far below the real counts so ordinary shrinking never trips them.
+MIN_PREFIX = {
+    'com/google/android/datatransport/': 100,
+    'com/google/android/gms/cloudmessaging/': 20,
+}
 def load(p):
     raw = open(p, 'rb').read()
     txt = raw.decode('latin-1')
@@ -64,11 +80,60 @@ def load(p):
     return classes, acc
 new_c, new_acc = load(sys.argv[1])
 ref_c, ref_acc = load(sys.argv[2])
+
+def dex_classes(p):
+    """(defined, referenced) type descriptors, parsed from the dex header/type_ids/class_defs."""
+    import struct
+    d = open(p, 'rb').read()
+    def uleb(b, i):
+        r = s = 0
+        while True:
+            x = b[i]; i += 1; r |= (x & 0x7f) << s
+            if not x & 0x80:
+                return r, i
+            s += 7
+    sid_n, sid_off, tid_n, tid_off, _p1, _p2, _f1, _f2, _m1, _m2, cd_n, cd_off = struct.unpack_from('<12I', d, 56)
+    strs = []
+    for k in range(sid_n):
+        off = struct.unpack_from('<I', d, sid_off + 4 * k)[0]
+        _, j = uleb(d, off)
+        strs.append(d[j:d.index(b'\x00', j)].decode('utf-8', 'replace'))
+    # class_defs store an index into type_ids, not into string_ids
+    type_list = [strs[struct.unpack_from('<I', d, tid_off + 4 * k)[0]] for k in range(tid_n)]
+    types = set(type_list)
+    defined = set(type_list[struct.unpack_from('<I', d, cd_off + 32 * k)[0]] for k in range(cd_n))
+    return defined, types
+
+# An R class that the dex references but does not define is a crash on the code path that reads
+# it, not a warning. Google's AARs ship R.txt instead of R.class, so a build without the resource
+# merge (and the aapt2 --extra-packages R.java) leaves exactly this hole: 1.9.28-test died at
+# launch with NoClassDefFoundError: Failed resolution of: Lcom/google/android/gms/common/R$string;
+# from FirebaseInitProvider.onCreate. Check every R type, not one known name.
+new_def, new_types = dex_classes(sys.argv[1])
+dangling = sorted(t for t in new_types if '/R$' in t and t not in new_def)
+if dangling:
+    print('BUILD STOPPED: R classes referenced by the dex but not defined in it: %s' % ', '.join(dangling),
+          file=sys.stderr)
+    print('The libraries read their own R fields at runtime; merge the AAR resources and generate '
+          'their R.java before shipping.', file=sys.stderr)
+    raise SystemExit(1)
+print('R classes: all %d referenced R types are defined in the dex'
+      % len([t for t in new_types if '/R$' in t]))
 print('classes: new %d, reference %d' % (len(new_c), len(ref_c)))
 print('accessibility refs: new %d, reference %d (limit 5)' % (new_acc, ref_acc))
 missing = [c for c in REQUIRED if c not in new_c]
 if missing:
     print('BUILD STOPPED: required classes missing from the dex: %s' % ', '.join(missing), file=sys.stderr)
+    raise SystemExit(1)
+short = []
+for prefix, floor in MIN_PREFIX.items():
+    have = sum(1 for c in new_c if c.startswith(prefix))
+    if have < floor:
+        short.append('%s %d < %d' % (prefix, have, floor))
+if short:
+    print('BUILD STOPPED: the Firebase upload path is missing (%s); the analytics SDK would '
+          'queue events and never send them. Build with the full FCM_LIB set from '
+          'BUILD-CONFIG.md.' % '; '.join(short), file=sys.stderr)
     raise SystemExit(1)
 if new_acc > 5:
     print('BUILD STOPPED: accessibility API references %d > 5 (Play Protect risk)' % new_acc, file=sys.stderr)

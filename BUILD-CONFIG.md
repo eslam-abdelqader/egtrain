@@ -1,5 +1,10 @@
 # BUILD-CONFIG — القيم الثابتة اللي لازم أي بناء يلتزم بيها
 
+> **الشجرة اللي بتتبني هي `app/`.** المسارات القديمة اللي تحت (`app-84/...`) بتشاور على شجرة الكود
+> المفكوك اللي اتولدت منها إعادة الكتابة، وهي مرجع تاريخي بس. أي بناء أو قاعدة R8 أو بوابة تعدّلها
+> لازم تكون في `app/` و`scripts/`.
+
+
 أي بناء بيطلع منه أبك للمستخدم لازم يطابق القيم دي. الفحص الآلي في `app-84/build.sh` بيمنع البناء لو أي واحدة اتكسرت.
 
 ## الأداة والـSDK
@@ -177,3 +182,68 @@ authority `eg.train.apk`، `grantUriPermissions`، ومنع أي رمز تثبي
 
 **الرجوع عن القفل ده ممنوع من غير موافقته**، حتى لو الحاجة شكلها تحسين: التنزيل على مجلد
 التنزيلات اتجرّب واترفض (١.٩.١٤ و١.٩.١٥)، والتنزيل الداخلي هو اللي طلبه من الأول.
+
+---
+
+## مسار إحصاء Firebase — بوابة جديدة (٣٠ ديسمبر ٢٠٢٦)
+
+الإحصاء مش بيكتمل بوجود كلاسات الـanalytics وبس: المكتبة بتسلّم الأحداث لـdatatransport runtime،
+واللي بيجدول الرفع بيستخدم مكوّنات `AppMeasurement*` اللي المانيفست بيسميها بالاسم.
+
+| القياس | ١.٩.٢٧ المنشورة | بناء بمكتبات ناقصة (٣٠ ديسمبر) | الحد الأدنى في البوابة |
+|---|---|---|---|
+| `com/google/android/datatransport/` | ٢٤٩ | ٦ | ١٠٠ |
+| `com/google/android/gms/cloudmessaging/` | ٤٠ | ٣ | ٢٠ |
+| `com/google/android/gms/measurement/AppMeasurementReceiver/Service/JobService` | **ناقصة (R8 غيّر أسماءها)** | موجودة (بعد قواعد r8.pro الجديدة) | مطلوبة بالاسم |
+
+- **١.٩.٢٧ ناقصة التلاتة `AppMeasurement*` بالاسم** رغم إن المانيفست بيعملها declare: R8 مش شايف
+  المانيفست، ومفيش كانت قاعدة keep ليهم. يعني حتى لو الـSDK اتبنى، مكوّنات الرفع مكانتش هتشتغل.
+  القواعد الجديدة في `app/fcm/r8.pro` بتحفظهم.
+- `scripts/verify-apk.sh` بقى بيوقف البناء لو أي كلاس من دول ناقص بالاسم، أو لو عدد كلاسات
+  `datatransport` / `cloudmessaging` أقل من الحد الأدنى — عشان بناء بمكتبات Firebase ناقصة
+  ما يعدّيش ويطلع نسخة "شكلها شغالة" ومفيش حدث واحد بيوصل.
+- أي بناء للنشر لازم يستخدم نفس مجموعة مكتبات ١.٩.٢٧: قائمة ١.٩.١٠ اللي فوق + `firebase-analytics`
+  و`play-services-measurement` و`play-services-measurement-api` و`play-services-measurement-sdk`
+  و`play-services-measurement-base` و`play-services-measurement-sdk-api` و`firebase-measurement-connector`.
+
+---
+
+## مسار إحصاء Firebase: R classes وبوابة جديدة (٣١ ديسمبر ٢٠٢٦)
+
+البناء ده مفيش فيه Gradle: مفيش دمج موارد للمكتبات، ومفيش توليد R classes ليها. مكتبات جوجل بتشحن
+`R.txt` مش `R.class`، والكود المترجم بتاعها بيقرا حقول الـR وقت التشغيل. `StringResourceValueReader.<init>`
+(بيظهر في الـdex باسم `com.google.android.gms.common.internal.U`) بينادي
+`getResourcePackageName(R.string.common_google_play_services_unknown_issue)` في المُنشئ، و`FirebaseInitProvider.onCreate`
+بيوصل له من `FirebaseOptions.fromResource`. من غير الكلاس ده التطبيق بيموت قبل ما يفتح:
+
+```
+java.lang.NoClassDefFoundError: Failed resolution of: Lcom/google/android/gms/common/R$string;
+  at com.google.android.gms.common.internal.U.<init>
+  at com.google.firebase.z.h  (FirebaseOptions.fromResource)
+  at com.google.firebase.provider.FirebaseInitProvider.onCreate
+```
+
+**العلاج المطبّق (١.٩.٢٨-test2):**
+
+- `app/build.sh` بيدمج موارد تلات مكتبات بـaapt2 (`play-services-basement` · `play-services-base` · `androidx.core`)
+  وبيطلب R.java ليها بـ`--extra-packages`، وبيحتفظ بـ`values` و`values-ar` بس (باقي ~80 لغة بتزوّد ~150 KB
+  من غير أي فايدة).
+- `app/fcm/r8.pro` و`app/fcm/r8-match.pro`: `-keep,allowobfuscation class **.R$* { *; }`. الاسم ممكن يتغيّر
+  (كل الإشارات compiled وبتتكتب مع التغيير) لكن الحقول لازم تفضل موجودة.
+- `scripts/verify-apk.sh`: بوابة جديدة بتوقف البناء لو فيه R type متشار إليه في الـdex ومش معرّف فيه،
+  وبتحسبهم من `class_defs` مش بالاسم.
+
+| القياس | ١.٩.٢٧ | ١.٩.٢٨-test (اللي كراش) | ١.٩.٢٨-test2 |
+|---|---|---|---|
+| R types متشار إليها ومش معرّفة | 6 | 6 | **0** |
+| `gms/measurement/internal` | 417 | 106 | 397 |
+| `gms/internal/measurement` | 547 | 412 | 569 |
+| `datatransport` | 249 | 249 | 249 |
+| إشارات Accessibility | 0 | 0 | 0 |
+| الحجم (بايت) | 1,177,842 | 1,046,770 | 1,242,459 |
+
+**مكتبات الإحصاء لازم تكون كاملة:** `firebase-analytics` · `play-services-measurement` ·
+`play-services-measurement-api` · `play-services-measurement-sdk` · `play-services-measurement-base` ·
+`play-services-measurement-sdk-api` · `play-services-measurement-impl` · `play-services-ads-identifier`
+(كلها 21.6.2 و18.0.0). بناء ١.٩.٢٨-test كان ناقصه `play-services-measurement-impl`، وده اللي نزّل
+`gms/measurement/internal` من 417 لـ106: نص مكتبة القياس كان مش موجود أصلاً.

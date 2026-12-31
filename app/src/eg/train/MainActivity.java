@@ -184,6 +184,9 @@ public class MainActivity extends Activity {
         store = new Store(this);
         setContentView(loadingView());
         try {
+            // Synchronous: the Analytics SDK is asked for right after this, and it needs the
+            // default FirebaseApp to exist first (see Stats.sdk).
+            Fcm.init(this);
             Fcm.start(this);
         } catch (Throwable ignored) {
         }
