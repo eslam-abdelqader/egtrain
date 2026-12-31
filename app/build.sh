@@ -37,11 +37,45 @@ fi
 bash "$ROOT/../tests/run-tests.sh" "$ROOT" "$JDK"
 
 # --- resources
+# There is no Gradle here, so nothing merges the library AARs' resources and nothing generates
+# their R classes. Google's AARs ship R.txt, not R.class, while the library bytecode reads its
+# own R fields at runtime: play-services-basement's StringResourceValueReader does
+#   getResourcePackageName(R.string.common_google_play_services_unknown_issue)
+# in its constructor. With no R$string class in the dex that is a hard crash at launch:
+#   NoClassDefFoundError: Failed resolution of: Lcom/google/android/gms/common/R$string;
+# reached from FirebaseInitProvider.onCreate -> FirebaseOptions.fromResource.
+# So merge the resources of the three libraries whose R classes the kept code references, and
+# let aapt2 emit R.java for their packages (--extra-packages). Only the default and Arabic
+# configurations are kept: every R symbol is declared in values/, and the ~80 unused locale
+# copies would add roughly 150 KB to the APK.
 "$BT/aapt2" compile --dir "$ROOT/res" -o "$BUILD/res.zip"
+LIBRES=()
+LIBPKGS=()
+for aar in "$FCM"/play-services-basement-*.aar "$FCM"/play-services-base-*.aar "$FCM"/core-*.aar; do
+  [ -f "$aar" ] || continue
+  n="$(basename "$aar" .aar)"
+  rm -rf "$BUILD/libres/$n"; mkdir -p "$BUILD/libres/$n"
+  if ! unzip -o -q "$aar" -d "$BUILD/libres/$n" || [ ! -d "$BUILD/libres/$n/res" ]; then
+    echo "BUILD STOPPED: $n ships no res/, but library code reads its R fields" >&2
+    exit 1
+  fi
+  for d in "$BUILD/libres/$n"/res/values-*; do
+    b="$(basename "$d")"
+    [ "$b" = "values-ar" ] || rm -rf "$d"
+  done
+  "$BT/aapt2" compile --dir "$BUILD/libres/$n/res" -o "$BUILD/libres/$n.zip"
+  LIBRES+=(-R "$BUILD/libres/$n.zip")
+  case "$n" in
+    play-services-basement-*) LIBPKGS+=("com.google.android.gms.common") ;;
+    play-services-base-*)     LIBPKGS+=("com.google.android.gms.base") ;;
+    core-*)                   LIBPKGS+=("androidx.core") ;;
+  esac
+done
+EXTRA="$(IFS=:; echo "${LIBPKGS[*]}")"
 "$BT/aapt2" link -o "$BUILD/base.apk" -I "$AJAR" --manifest "$ROOT/AndroidManifest.xml" \
-  -R "$BUILD/res.zip" --auto-add-overlay \
+  -R "$BUILD/res.zip" "${LIBRES[@]}" --auto-add-overlay \
   --min-sdk-version 21 --target-sdk-version 34 --version-code "$VC" --version-name "$VN" \
-  --custom-package eg.train --java "$BUILD/gen"
+  --custom-package eg.train ${EXTRA:+--extra-packages "$EXTRA"} --java "$BUILD/gen"
 
 # --- java -> class
 LIBS=()

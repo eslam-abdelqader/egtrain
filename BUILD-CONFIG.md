@@ -200,3 +200,45 @@ authority `eg.train.apk`، `grantUriPermissions`، ومنع أي رمز تثبي
 - أي بناء للنشر لازم يستخدم نفس مجموعة مكتبات ١.٩.٢٧: قائمة ١.٩.١٠ اللي فوق + `firebase-analytics`
   و`play-services-measurement` و`play-services-measurement-api` و`play-services-measurement-sdk`
   و`play-services-measurement-base` و`play-services-measurement-sdk-api` و`firebase-measurement-connector`.
+
+---
+
+## مسار إحصاء Firebase: R classes وبوابة جديدة (٣١ ديسمبر ٢٠٢٦)
+
+البناء ده مفيش فيه Gradle: مفيش دمج موارد للمكتبات، ومفيش توليد R classes ليها. مكتبات جوجل بتشحن
+`R.txt` مش `R.class`، والكود المترجم بتاعها بيقرا حقول الـR وقت التشغيل. `StringResourceValueReader.<init>`
+(بيظهر في الـdex باسم `com.google.android.gms.common.internal.U`) بينادي
+`getResourcePackageName(R.string.common_google_play_services_unknown_issue)` في المُنشئ، و`FirebaseInitProvider.onCreate`
+بيوصل له من `FirebaseOptions.fromResource`. من غير الكلاس ده التطبيق بيموت قبل ما يفتح:
+
+```
+java.lang.NoClassDefFoundError: Failed resolution of: Lcom/google/android/gms/common/R$string;
+  at com.google.android.gms.common.internal.U.<init>
+  at com.google.firebase.z.h  (FirebaseOptions.fromResource)
+  at com.google.firebase.provider.FirebaseInitProvider.onCreate
+```
+
+**العلاج المطبّق (١.٩.٢٨-test2):**
+
+- `app/build.sh` بيدمج موارد تلات مكتبات بـaapt2 (`play-services-basement` · `play-services-base` · `androidx.core`)
+  وبيطلب R.java ليها بـ`--extra-packages`، وبيحتفظ بـ`values` و`values-ar` بس (باقي ~80 لغة بتزوّد ~150 KB
+  من غير أي فايدة).
+- `app/fcm/r8.pro` و`app/fcm/r8-match.pro`: `-keep,allowobfuscation class **.R$* { *; }`. الاسم ممكن يتغيّر
+  (كل الإشارات compiled وبتتكتب مع التغيير) لكن الحقول لازم تفضل موجودة.
+- `scripts/verify-apk.sh`: بوابة جديدة بتوقف البناء لو فيه R type متشار إليه في الـdex ومش معرّف فيه،
+  وبتحسبهم من `class_defs` مش بالاسم.
+
+| القياس | ١.٩.٢٧ | ١.٩.٢٨-test (اللي كراش) | ١.٩.٢٨-test2 |
+|---|---|---|---|
+| R types متشار إليها ومش معرّفة | 6 | 6 | **0** |
+| `gms/measurement/internal` | 417 | 106 | 397 |
+| `gms/internal/measurement` | 547 | 412 | 569 |
+| `datatransport` | 249 | 249 | 249 |
+| إشارات Accessibility | 0 | 0 | 0 |
+| الحجم (بايت) | 1,177,842 | 1,046,770 | 1,242,459 |
+
+**مكتبات الإحصاء لازم تكون كاملة:** `firebase-analytics` · `play-services-measurement` ·
+`play-services-measurement-api` · `play-services-measurement-sdk` · `play-services-measurement-base` ·
+`play-services-measurement-sdk-api` · `play-services-measurement-impl` · `play-services-ads-identifier`
+(كلها 21.6.2 و18.0.0). بناء ١.٩.٢٨-test كان ناقصه `play-services-measurement-impl`، وده اللي نزّل
+`gms/measurement/internal` من 417 لـ106: نص مكتبة القياس كان مش موجود أصلاً.

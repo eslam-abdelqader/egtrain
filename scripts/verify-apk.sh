@@ -80,6 +80,45 @@ def load(p):
     return classes, acc
 new_c, new_acc = load(sys.argv[1])
 ref_c, ref_acc = load(sys.argv[2])
+
+def dex_classes(p):
+    """(defined, referenced) type descriptors, parsed from the dex header/type_ids/class_defs."""
+    import struct
+    d = open(p, 'rb').read()
+    def uleb(b, i):
+        r = s = 0
+        while True:
+            x = b[i]; i += 1; r |= (x & 0x7f) << s
+            if not x & 0x80:
+                return r, i
+            s += 7
+    sid_n, sid_off, tid_n, tid_off, _p1, _p2, _f1, _f2, _m1, _m2, cd_n, cd_off = struct.unpack_from('<12I', d, 56)
+    strs = []
+    for k in range(sid_n):
+        off = struct.unpack_from('<I', d, sid_off + 4 * k)[0]
+        _, j = uleb(d, off)
+        strs.append(d[j:d.index(b'\x00', j)].decode('utf-8', 'replace'))
+    # class_defs store an index into type_ids, not into string_ids
+    type_list = [strs[struct.unpack_from('<I', d, tid_off + 4 * k)[0]] for k in range(tid_n)]
+    types = set(type_list)
+    defined = set(type_list[struct.unpack_from('<I', d, cd_off + 32 * k)[0]] for k in range(cd_n))
+    return defined, types
+
+# An R class that the dex references but does not define is a crash on the code path that reads
+# it, not a warning. Google's AARs ship R.txt instead of R.class, so a build without the resource
+# merge (and the aapt2 --extra-packages R.java) leaves exactly this hole: 1.9.28-test died at
+# launch with NoClassDefFoundError: Failed resolution of: Lcom/google/android/gms/common/R$string;
+# from FirebaseInitProvider.onCreate. Check every R type, not one known name.
+new_def, new_types = dex_classes(sys.argv[1])
+dangling = sorted(t for t in new_types if '/R$' in t and t not in new_def)
+if dangling:
+    print('BUILD STOPPED: R classes referenced by the dex but not defined in it: %s' % ', '.join(dangling),
+          file=sys.stderr)
+    print('The libraries read their own R fields at runtime; merge the AAR resources and generate '
+          'their R.java before shipping.', file=sys.stderr)
+    raise SystemExit(1)
+print('R classes: all %d referenced R types are defined in the dex'
+      % len([t for t in new_types if '/R$' in t]))
 print('classes: new %d, reference %d' % (len(new_c), len(ref_c)))
 print('accessibility refs: new %d, reference %d (limit 5)' % (new_acc, ref_acc))
 missing = [c for c in REQUIRED if c not in new_c]

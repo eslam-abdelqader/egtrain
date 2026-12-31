@@ -231,3 +231,21 @@ Accessibility، وبرضو اتقفل — والمرجعي ١.٩.٧ نفسه ك�
 - التحديث بيوصل من جوه التطبيق، مش برابط يتثبت يدوي، **ومفيش ملف بيروح مجلد التنزيلات** (١.٩.١٩+).
 - التطبيق ما يطلعش «ضار» عند Play Protect.
 - نسخة واحدة بس على GitHub (غير المرجعي).
+
+---
+
+## ٧) ١.٩.٢٨-test2 (٣١ ديسمبر ٢٠٢٦)
+
+- **١.٩.٢٨-test** (اترفع ٣٠ ديسمبر كـpre-release) بيموت على الإقلاع بـ
+  `NoClassDefFoundError: Failed resolution of: Lcom/google/android/gms/common/R$string;`
+  من `FirebaseInitProvider.onCreate`. السبب **مش** قواعد R8: مكتبات جوجل مابتشحنش R classes
+  (بس `R.txt`)، والبناء مالوش دمج موارد ولا توليد R.java، فمكانش فيه `R$string` في أي مدخل أصلاً.
+  الكراش ده كان كامن في ١.٩.٢٧ برضه (نفس الـ6 R types ناقصة) وما ظهرش إلا لما `FirebaseInitProvider`
+  بقى بيشتغل عند الإقلاع.
+- **١.٩.٢٨-test2**: نفس شجرة `fix/analytics-1.9.28` + دمج موارد basement/base/core + R.java ليها
+  + بوابة R classes في `verify-apk.sh`. اتفحص على الـAPK نفسه: `U.<init>` بيقرا
+  `getResourcePackageName(0x7f06000c)` = `string/common_google_play_services_unknown_issue`،
+  صفر R type ناقص، الشهادة `8a0da2ab…b7a1`، الحجم 1,242,459، sha256 `1555a1c3…34ba`،
+  `releases/latest` لسه ١.٩.٢٧.
+- **لسه ماتجربش على جهاز.** مفيش محاكي في بيئة البناء، فأي سطر بيقول «التطبيق فتح» لازم يكون جنبه
+  مين شافه.
