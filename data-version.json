@@ -1,14 +1,14 @@
 {
- "dataVersion": 74,
- "url": "https://github.com/eslam-abdelqader/egtrain/releases/download/data/egtrain-data-74.json",
- "sha256": "757484fdae7ea87606de78aa4184be3f887fa0426a58bb26533648f2494bcdf5",
- "bytes": 1212342,
- "generatedAt": "2027-01-01T12:20:00Z",
- "runs": 2121,
- "withStops": 865,
- "withoutStops": 1256,
- "trains": 798,
- "lines": 405,
- "fridayFlags": 14,
- "daysArrays": 0
+  "dataVersion": 75,
+  "url": "https://github.com/eslam-abdelqader/egtrain/releases/download/data/egtrain-data-75.json",
+  "sha256": "840e5da6a07234372b37f09e60c5d7424bfb0e961633e87e2d319aceceff2907",
+  "bytes": 1250039,
+  "generatedAt": "2027-01-02T09:06:25Z",
+  "runs": 2456,
+  "withStops": 865,
+  "withoutStops": 1591,
+  "trains": 800,
+  "lines": 405,
+  "fridayFlags": 14,
+  "daysArrays": 0
 }
